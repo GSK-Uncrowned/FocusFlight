@@ -2499,30 +2499,35 @@
       requestAnimationFrame(loop);
     })();
   
-    /* ===== Real map (MapLibre + CARTO dark style). Falls back to the built-in view if it cannot load. ===== */
+    /* ===== Real map (Mapbox dark style when a token is set, otherwise MapLibre + CARTO). Falls back to the built-in view if it cannot load. ===== */
     (function () {
-      const V = '4.7.1', B = 'https://cdn.jsdelivr.net/npm/maplibre-gl@' + V + '/dist/maplibre-gl';
+      // Paste your public Mapbox token (starts with pk.) between the quotes, or open the page with ?mbtoken=pk....
+      const MAPBOX_TOKEN = '' || new URLSearchParams(location.search).get('mbtoken') || '';
+      const useMB = !!MAPBOX_TOKEN;
+      const B = useMB ? 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl' : 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl';
       const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = B + '.css';
       const sc = document.createElement('script'); sc.src = B + '.js';
       sc.onload = () => { try { build(); } catch (e) { console.warn('Map failed', e); } };
       document.head.append(css, sc);
       const st = document.createElement('style');
-      st.textContent = '.maplibregl-ctrl-bottom-left{bottom:112px!important;left:10px!important}.maplibregl-ctrl-attrib{background:rgba(0,0,0,.35)!important;color:#9a9aa0!important;border-radius:10px}.maplibregl-ctrl-attrib a{color:#b5b5bb!important}';
+      st.textContent = '.maplibregl-ctrl-bottom-left,.mapboxgl-ctrl-bottom-left{bottom:112px!important;left:10px!important}.maplibregl-ctrl-attrib,.mapboxgl-ctrl-attrib{background:rgba(0,0,0,.35)!important;color:#9a9aa0!important;border-radius:10px}.maplibregl-ctrl-attrib a,.mapboxgl-ctrl-attrib a{color:#b5b5bb!important}';
       document.head.appendChild(st);
       const D = Math.PI / 180;
       const bearing = (a, b) => { const dl = (b.lon - a.lon) * D, y = Math.sin(dl) * Math.cos(b.lat * D), x = Math.cos(a.lat * D) * Math.sin(b.lat * D) - Math.sin(a.lat * D) * Math.cos(b.lat * D) * Math.cos(dl); return (Math.atan2(y, x) / D + 360) % 360; };
       const svg = (c, rot) => '<svg width="22" height="22" viewBox="-16 -16 32 32" style="transform:rotate(' + rot + 'deg)"><polygon fill="' + c + '" points="0,-14 3.5,-3 14,3 14,6.5 3.5,3.5 3.5,10 7.5,13.5 7.5,15.5 0,13 -7.5,15.5 -7.5,13.5 -3.5,10 -3.5,3.5 -14,6.5 -14,3 -3.5,-3"/></svg>';
       function badge(rot) { const d = document.createElement('div'); d.style.cssText = 'width:34px;height:34px;border-radius:9px;background:#0e0f12;border:2.6px solid #f5d000;display:grid;place-items:center'; d.innerHTML = svg('#f5d000', rot); return d; }
       function build() {
+        const GL = useMB ? mapboxgl : maplibregl;
+        if (useMB) mapboxgl.accessToken = MAPBOX_TOKEN;
         const holder = document.getElementById('mapCanvas');
         const el = document.createElement('div'); el.style.cssText = 'position:absolute;inset:0;z-index:7;opacity:0;transition:opacity .6s;pointer-events:none;background:#0d0e10';
         const scrim = document.createElement('div'); scrim.style.cssText = 'position:absolute;inset:0;z-index:8;opacity:0;transition:opacity .6s;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.5),rgba(0,0,0,0) 22%,rgba(0,0,0,0) 70%,rgba(0,0,0,.85))';
         holder.insertAdjacentElement('afterend', el); el.insertAdjacentElement('afterend', scrim);
-        const map = new maplibregl.Map({ container: el, style: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json', center: [state.origin.lon, state.origin.lat], zoom: 4, interactive: false, attributionControl: false, fadeDuration: 0 });
-        map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
-        const mO = new maplibregl.Marker({ element: badge(45) }), mD = new maplibregl.Marker({ element: badge(135) });
+        const map = new GL.Map({ container: el, style: useMB ? 'mapbox://styles/mapbox/dark-v11' : 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json', ...(useMB ? { projection: 'mercator' } : {}), center: [state.origin.lon, state.origin.lat], zoom: 4, interactive: false, attributionControl: false, fadeDuration: 0 });
+        map.addControl(new GL.AttributionControl({ compact: true }), 'bottom-left');
+        const mO = new GL.Marker({ element: badge(45) }), mD = new GL.Marker({ element: badge(135) });
         const pe = document.createElement('div'); pe.innerHTML = svg('#fff', 0); pe.style.filter = 'drop-shadow(0 6px 6px rgba(0,0,0,.6))'; pe.firstChild.setAttribute('width', 34); pe.firstChild.setAttribute('height', 34);
-        const mP = new maplibregl.Marker({ element: pe, rotationAlignment: 'map', pitchAlignment: 'map' });
+        const mP = new GL.Marker({ element: pe, rotationAlignment: 'map', pitchAlignment: 'map' });
         const line = (coords) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords } });
         let ready = false, sig = '', lastMode = null, lastLabels = null, lastCam = 0, lastDone = 0, pts = [];
         map.on('load', () => {
