@@ -1,0 +1,2503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>FocusFlight</title>
+  <style>
+    :root {
+      --ocean: #0d0e10;
+      --land: #2d2e31;
+      --text: #ffffff;
+      --muted: rgba(255, 255, 255, 0.5);
+      --yellow: #f5d000;
+      --glass-bg: rgba(42, 43, 48, 0.58);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+      --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      color: var(--text);
+      font-family: var(--font);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    .phone-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 430px;
+      max-height: 910px;
+      background: #000;
+      overflow: hidden;
+      box-shadow: 0 36px 120px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.09);
+    }
+
+    @media (min-width: 500px) and (min-height: 760px) {
+      .phone-frame {
+        height: min(94vh, 890px);
+        border-radius: 48px;
+      }
+    }
+
+    #mapCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+      cursor: grab;
+    }
+    #mapCanvas:active { cursor: grabbing; }
+
+    /* FIXED SCREEN LAYERING: Inactive screens NEVER capture pointer events;
+       Active screens let map touches pass through to #mapCanvas */
+    .screen {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      visibility: hidden;
+      opacity: 0;
+      transform: scale(0.985);
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.32s;
+    }
+    .screen:not(.active) * {
+      pointer-events: none !important;
+    }
+    .screen.active {
+      visibility: visible;
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: none;
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+    }
+
+    /* Interactive containers inside active screens */
+    .interactive {
+      pointer-events: auto;
+    }
+
+    .glass-circle {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-hi), 0 8px 24px rgba(0, 0, 0, 0.45);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      pointer-events: auto;
+      transition: transform 0.14s ease, background 0.2s ease;
+    }
+    .glass-circle:active { transform: scale(0.9); }
+
+    .glass-pill-stack {
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-hi), 0 8px 24px rgba(0, 0, 0, 0.45);
+      border-radius: 999px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      pointer-events: auto;
+    }
+    .glass-pill-stack button {
+      width: 42px;
+      height: 42px;
+      background: transparent;
+      border: none;
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .glass-pill-stack button:active { background: rgba(255, 255, 255, 0.12); }
+    .glass-pill-stack button.active { color: var(--yellow); }
+
+    .top-nav {
+      position: absolute;
+      top: max(18px, env(safe-area-inset-top));
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    .white-pill-btn {
+      width: 100%;
+      height: 54px;
+      border-radius: 999px;
+      border: none;
+      background: #ffffff;
+      color: #0e0e10;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      transition: transform 0.15s ease;
+    }
+    .white-pill-btn:active { transform: scale(0.97); }
+
+    /* SCREEN 1: WELCOME */
+    .welcome-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      pointer-events: none;
+      padding-bottom: 28px;
+    }
+    .welcome-title {
+      font-size: 38px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.06;
+      text-shadow: 0 6px 32px rgba(0, 0, 0, 0.9);
+    }
+    .bottom-cta-wrap {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: max(28px, env(safe-area-inset-bottom));
+      pointer-events: auto;
+    }
+
+    /* SCREEN 2: HOME */
+    .home-header {
+      position: absolute;
+      top: max(62px, calc(env(safe-area-inset-top) + 44px));
+      left: 22px;
+      right: 22px;
+      pointer-events: none;
+    }
+    .greeting-text {
+      font-size: 27px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.38);
+      letter-spacing: -0.02em;
+    }
+    .home-city-btn {
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-size: 37px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      margin-top: 2px;
+      cursor: pointer;
+      pointer-events: auto;
+      text-align: left;
+      padding: 0;
+    }
+
+    .home-bottom-stack {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .menu-card {
+      background: rgba(32, 33, 37, 0.62);
+      backdrop-filter: blur(28px) saturate(160%);
+      -webkit-backdrop-filter: blur(28px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: var(--glass-hi);
+      border-radius: 26px;
+      overflow: hidden;
+    }
+    .menu-row {
+      width: 100%;
+      padding: 15px 20px;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .menu-row:last-child { border-bottom: none; }
+    .menu-row:active { background: rgba(255, 255, 255, 0.08); }
+    .menu-row span.sub { font-size: 13px; color: var(--muted); font-weight: 500; }
+
+    /* SCREEN 3: BOOK MY FLIGHT */
+    .booking-bottom {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      pointer-events: auto;
+    }
+    .ruler-wrap {
+      position: relative;
+      height: 58px;
+      width: 100%;
+      overflow: hidden;
+      cursor: ew-resize;
+      touch-action: none;
+      mask-image: linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%);
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, black 16%, black 84%, transparent 100%);
+    }
+    .ruler-pointer {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 7px solid #ffffff;
+      z-index: 4;
+      pointer-events: none;
+    }
+    .ruler-track {
+      position: absolute;
+      top: 12px;
+      left: 0;
+      height: 44px;
+      display: flex;
+      align-items: flex-start;
+      will-change: transform;
+    }
+    .tick-col {
+      width: 14px;
+      flex: 0 0 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+    }
+    .tick-line {
+      width: 1.5px;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.24);
+      border-radius: 1px;
+    }
+    .tick-col.major .tick-line {
+      height: 16px;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.78);
+    }
+    .tick-label {
+      position: absolute;
+      top: 21px;
+      white-space: nowrap;
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.42);
+    }
+    .tick-col.active-label .tick-label { color: #ffffff; }
+
+    .dest-carousel {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 0 20px;
+      scrollbar-width: none;
+      scroll-snap-type: x mandatory;
+    }
+    .dest-carousel::-webkit-scrollbar { display: none; }
+
+    .dest-card {
+      flex: 0 0 118px;
+      scroll-snap-align: center;
+      border-radius: 20px;
+      padding: 13px 12px;
+      background: rgba(14, 15, 18, 0.88);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .dest-card.selected {
+      background: #ffffff;
+      color: #111111;
+      border-color: #ffffff;
+      transform: translateY(-2px);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+    }
+    .iata-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: rgba(245, 208, 0, 0.14);
+      border: 1.5px solid rgba(245, 208, 0, 0.5);
+      color: var(--yellow);
+      font-size: 13px;
+      font-weight: 700;
+      font-family: var(--mono);
+      margin-bottom: 10px;
+    }
+    .dest-card.selected .iata-tag {
+      background: var(--yellow);
+      border-color: #111111;
+      color: #111111;
+    }
+    .dest-card-city {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dest-card-dur {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .dest-card.selected .dest-card-dur { color: #666; }
+
+    /* SCREEN 4: SEAT SELECTION */
+    #seatScreen {
+      background: radial-gradient(circle at 50% 30%, #141417 0%, #070709 90%);
+    }
+    .fuselage-scroll {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      display: flex;
+      justify-content: center;
+      padding-top: 66px;
+      padding-bottom: 40px;
+      pointer-events: auto;
+      scrollbar-width: none;
+    }
+    .fuselage-scroll::-webkit-scrollbar { display: none; }
+
+    .fuselage-body {
+      width: 90%;
+      max-width: 372px;
+      background: linear-gradient(180deg, #252528 0%, #1c1c1f 45%, #17171a 100%);
+      border-radius: 185px 185px 36px 36px;
+      border: 1.5px solid rgba(255, 255, 255, 0.09);
+      padding: 60px 26px 36px;
+      box-shadow: inset 0 12px 35px rgba(255, 255, 255, 0.045), 0 0 60px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: max-content;
+    }
+    .cockpit-windows {
+      width: 214px;
+      height: 52px;
+      display: flex;
+      gap: 12px;
+      margin-bottom: 108px;
+    }
+    .windshield {
+      flex: 1;
+      background: rgba(12, 12, 14, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .windshield.left { border-radius: 90px 10px 6px 14px; transform: skewY(-14deg); }
+    .windshield.right { border-radius: 10px 90px 14px 6px; transform: skewY(14deg); }
+
+    .seat-cols {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr 44px 1fr 1fr;
+      gap: 10px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    .seat-row {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr 44px 1fr 1fr;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .row-num {
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 15px;
+      color: var(--muted);
+    }
+    .seat-sq {
+      aspect-ratio: 1;
+      border-radius: 12px;
+      background: #35353a;
+      border: 1.5px solid rgba(255, 255, 255, 0.05);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .seat-sq:hover { border-color: rgba(255, 255, 255, 0.35); transform: scale(1.04); }
+    .seat-sq.selected {
+      background: var(--yellow);
+      border-color: #fff;
+      box-shadow: 0 0 16px rgba(245, 208, 0, 0.4);
+    }
+    .seat-sq.taken { opacity: 0.25; cursor: not-allowed; }
+
+    .wing-exit-divider {
+      width: calc(100% + 52px);
+      margin: 6px -26px 20px;
+      border-top: 2px solid rgba(255, 255, 255, 0.14);
+      border-bottom: 2px solid rgba(255, 255, 255, 0.08);
+      height: 12px;
+      background: rgba(0, 0, 0, 0.3);
+    }
+
+    /* SCREEN 5 & 6: BOARDING PASS */
+    .pass-container {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      pointer-events: auto;
+    }
+    .ticket-card-wrap {
+      position: relative;
+      perspective: 1000px;
+    }
+    .ticket-top {
+      position: relative;
+      background: rgba(28, 29, 32, 0.86);
+      backdrop-filter: blur(28px) saturate(160%);
+      -webkit-backdrop-filter: blur(28px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-bottom: none;
+      box-shadow: var(--glass-hi);
+      border-radius: 24px 24px 0 0;
+      padding: 22px 22px 18px;
+      overflow: hidden;
+    }
+    .ticket-map-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0.22;
+      pointer-events: none;
+    }
+    .ticket-codes-row {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      margin-bottom: 2px;
+    }
+    .ticket-iata { font-size: 38px; font-weight: 700; letter-spacing: -0.02em; }
+    .ticket-cities-row {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .ticket-meta-row {
+      position: relative;
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .ticket-meta-row:last-child { margin-bottom: 0; }
+    .t-lbl { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+    .t-val { font-size: 15px; font-weight: 600; font-family: var(--mono); }
+
+    .ticket-stub {
+      position: relative;
+      background: rgba(24, 25, 28, 0.92);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-top: 1.5px dashed rgba(255, 255, 255, 0.22);
+      border-radius: 0 0 24px 24px;
+      padding: 18px 20px 20px;
+      transform-origin: left top;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s ease;
+    }
+    .ticket-stub::before,
+    .ticket-stub::after {
+      content: "";
+      position: absolute;
+      top: -9px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #070709;
+    }
+    .ticket-stub::before { left: -9px; }
+    .ticket-stub::after { right: -9px; }
+    .ticket-stub.ripped {
+      transform: translateY(24px) rotate(-6deg);
+      border-radius: 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72);
+    }
+
+    .rip-zone {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -18px;
+      height: 36px;
+      z-index: 8;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+    .rip-knob {
+      position: absolute;
+      top: 3px;
+      left: 24px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: rgba(215, 215, 222, 0.72);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      animation: nudgeRight 2.2s ease-in-out infinite;
+    }
+    @keyframes nudgeRight {
+      0%, 100% { transform: translateX(0); }
+      50% { transform: translateX(10px); }
+    }
+    .ticket-stub.ripped .rip-knob { opacity: 0; }
+
+    #barcodeCanvas { width: 100%; height: 54px; display: block; border-radius: 4px; }
+
+    .airplane-mode-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 4px 2px;
+      animation: fadeUp 0.35s ease;
+    }
+    .airplane-mode-bar.visible { display: flex; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .orange-plane-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #ff9500;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 16px;
+    }
+
+    /* SCREEN 7: IN-FLIGHT */
+    .flight-bottom-bar {
+      position: absolute;
+      left: 22px;
+      right: 22px;
+      bottom: max(26px, env(safe-area-inset-bottom));
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: auto;
+    }
+    .telemetry-label { font-size: 13px; color: var(--muted); font-weight: 500; margin-bottom: 3px; }
+    .telemetry-big { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+    .telemetry-unit { font-size: 18px; font-weight: 500; color: rgba(255, 255, 255, 0.72); margin-left: 3px; }
+
+    /* Window Seat View */
+    .window-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 40%, #15161b 0%, #050507 85%);
+      padding-bottom: 40px;
+      pointer-events: auto;
+    }
+    .window-overlay.active { display: flex; }
+    .win-bezel {
+      width: 300px;
+      height: 410px;
+      border-radius: 120px;
+      padding: 14px;
+      background: linear-gradient(155deg, #27282f, #111216);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.9), inset 0 2px 4px rgba(255, 255, 255, 0.14);
+      position: relative;
+    }
+    .win-glass {
+      width: 100%;
+      height: 100%;
+      border-radius: 108px;
+      overflow: hidden;
+      border: 4px solid #090a0d;
+      position: relative;
+    }
+    #winCanvas { width: 100%; height: 100%; display: block; }
+    .win-shade {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 0%;
+      background: repeating-linear-gradient(180deg, #dadfe6 0px, #dadfe6 12px, #c4cbd6 13px);
+      border-bottom: 7px solid #969fae;
+      pointer-events: none;
+    }
+
+    /* PAUSE OVERLAY */
+    .pause-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 45;
+      background: rgba(12, 12, 15, 0.76);
+      backdrop-filter: blur(34px) saturate(140%);
+      -webkit-backdrop-filter: blur(34px) saturate(140%);
+      display: none;
+      flex-direction: column;
+      padding: 96px 28px 36px;
+    }
+    .pause-overlay.open { display: flex; }
+    .pause-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 13px 0;
+      background: transparent;
+      border: none;
+      color: #fff;
+      text-align: left;
+      cursor: pointer;
+    }
+    .pause-icon-circle {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      font-size: 16px;
+    }
+    .hold-giveup-pill {
+      position: relative;
+      width: 225px;
+      height: 46px;
+      border-radius: 999px;
+      background: #08080a;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+      margin: 6px 0 12px;
+    }
+    .hold-giveup-pill.visible { display: flex; }
+    .hold-fill {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 0%;
+      background: #b0b1b6;
+      pointer-events: none;
+    }
+    .hold-label {
+      position: relative;
+      z-index: 2;
+      font-size: 16px;
+      font-weight: 600;
+      color: #ffffff;
+      mix-blend-mode: difference;
+    }
+
+    /* MODALS */
+    .modal-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(22px);
+      display: none;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 16px;
+    }
+    .modal-overlay.open { display: flex; }
+    .sheet-modal {
+      background: #18191d;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 28px;
+      padding: 20px;
+      max-height: 78%;
+      overflow-y: auto;
+      animation: fadeUp 0.25s ease;
+    }
+    .sheet-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .sheet-head h3 { font-size: 20px; font-weight: 700; }
+  
+    /* --- Liquid glass + seats + aircraft + flight deck --- */
+    .glass-circle{background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.05));backdrop-filter:blur(22px) saturate(180%) brightness(1.06);-webkit-backdrop-filter:blur(22px) saturate(180%) brightness(1.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.12),inset 0 -10px 16px rgba(255,255,255,.04),0 10px 26px rgba(0,0,0,.4);transition:transform .35s cubic-bezier(.34,1.56,.64,1),background .25s}
+    .glass-circle:active{transform:scale(.91)}
+    .seat-sq.taken{opacity:1;background-color:#1b1b1e;border-color:rgba(255,255,255,.04);background-image:linear-gradient(45deg,transparent 45%,rgba(255,255,255,.13) 47%,rgba(255,255,255,.13) 53%,transparent 55%),linear-gradient(-45deg,transparent 45%,rgba(255,255,255,.13) 47%,rgba(255,255,255,.13) 53%,transparent 55%)}
+    .seat-sq.taken:hover{transform:none;border-color:rgba(255,255,255,.04)}
+    .craft-pick{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:70px;right:14px;display:flex;gap:6px;z-index:6;pointer-events:auto}
+    .craft-btn{flex:1;height:42px;border-radius:21px;border:0;color:#fff;font:600 13px -apple-system,sans-serif;cursor:pointer;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04));backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.1);transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+    .craft-btn:active{transform:scale(.93)}
+    .craft-btn.on{color:var(--yellow);box-shadow:inset 0 0 0 1.5px var(--yellow),inset 0 1px 0 rgba(255,255,255,.35)}
+    .deck-sheet{position:absolute;left:12px;right:12px;bottom:12px;max-height:58%;border-radius:32px;padding:18px;z-index:30;display:flex;flex-direction:column;gap:12px;background:rgba(28,29,33,.6);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.1),0 20px 60px rgba(0,0,0,.6);transform:translateY(125%);transition:transform .55s cubic-bezier(.34,1.3,.64,1);pointer-events:auto}
+    .deck-sheet.open{transform:none}
+    .deck-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:17px}
+    .deck-x{width:34px;height:34px;border-radius:50%;border:0;color:#fff;background:rgba(255,255,255,.12);font-size:16px;cursor:pointer}
+    .deck-log{overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:120px}
+    .bub{align-self:flex-start;max-width:84%;padding:9px 13px;border-radius:18px;background:rgba(255,255,255,.1);font-size:14px;animation:bubIn .4s cubic-bezier(.34,1.56,.64,1)}
+    .bub b{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:2px}
+    @keyframes bubIn{from{opacity:0;transform:translateY(10px) scale(.95)}}
+    .deck-lock{text-align:center;color:var(--muted);font-size:14px;line-height:1.45}
+    .deck-lock button{margin-top:14px;height:46px;padding:0 24px;border-radius:23px;border:0;background:var(--yellow);color:#111;font:700 15px -apple-system,sans-serif;cursor:pointer}
+    @media(prefers-reduced-motion:reduce){.deck-sheet,.bub{transition:none;animation:none}}
+  
+    /* --- Front page backdrops --- */
+    #welcomeScreen::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(7,7,9,.6),rgba(7,7,9,.2) 45%,rgba(7,7,9,.88));backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+    #homeScreen::before{content:"";position:absolute;left:0;right:0;bottom:0;height:58%;z-index:-1;background:linear-gradient(to top,rgba(7,7,9,.94) 50%,rgba(7,7,9,0));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);-webkit-mask-image:linear-gradient(to top,#000 62%,transparent);mask-image:linear-gradient(to top,#000 62%,transparent)}
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <canvas id="mapCanvas"></canvas>
+
+    <!-- Window Seat View -->
+    <div class="window-overlay" id="windowOverlay">
+      <div class="win-bezel">
+        <div class="win-glass">
+          <canvas id="winCanvas" width="300" height="400"></canvas>
+          <div class="win-shade" id="winShade"></div>
+        </div>
+        <div style="position:absolute; bottom:-36px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted);">
+          <span>Shade</span>
+          <input type="range" id="shadeRange" min="0" max="90" value="0" style="width:90px;" />
+        </div>
+      </div>
+    </div>
+
+    <!-- SCREEN 1: WELCOME -->
+    <section class="screen active" id="welcomeScreen">
+      <div class="welcome-center">
+        <div class="welcome-title">Welcome to<br>FocusFlight</div>
+      </div>
+      <div class="bottom-cta-wrap">
+        <button class="white-pill-btn" id="welcomeStartBtn">Start Journey</button>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: HOME -->
+    <section class="screen" id="homeScreen">
+      <div class="home-header">
+        <div class="greeting-text" id="greetingLabel">Good night!</div>
+        <button class="home-city-btn" id="homeCityBtn" title="Change Departure City">Labrea</button>
+      </div>
+
+      <div class="home-bottom-stack">
+        <button class="white-pill-btn" id="homeStartBtn">Start Journey</button>
+        <div class="menu-card">
+          <button class="menu-row" id="openHistoryBtn">
+            <span>History</span>
+            <span class="sub" id="historyCountSub">0 flights</span>
+          </button>
+          <button class="menu-row" id="openTrendsBtn">
+            <span>Trends</span>
+            <span class="sub" id="trendsTotalSub">0.0h focused</span>
+          </button>
+          <button class="menu-row" id="openSettingsBtn">
+            <span>Settings</span>
+            <span class="sub" id="settingsHomeSub">LBR</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: BOOK MY FLIGHT -->
+    <section class="screen" id="bookScreen">
+      <div class="top-nav">
+        <button class="glass-circle" id="bookBackBtn" aria-label="Back">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div style="display: flex; gap: 10px;">
+          <button class="glass-circle" id="alertInfoBtn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </button>
+          <button class="glass-circle" id="searchAirportBtn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="booking-bottom">
+        <div class="ruler-wrap" id="rulerWrap">
+          <div class="ruler-pointer"></div>
+          <div class="ruler-track" id="rulerTrack"></div>
+        </div>
+        <div class="dest-carousel" id="destCarousel"></div>
+        <div style="padding: 0 20px;">
+          <button class="white-pill-btn" id="bookFlightBtn">Book My Flight</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 4: SEAT SELECTION -->
+    <section class="screen" id="seatScreen">
+      <div class="craft-pick" id="craftPick">
+        <button class="craft-btn on" data-c="airliner">Airliner</button>
+        <button class="craft-btn" data-c="fighter">Fighter</button>
+        <button class="craft-btn" data-c="heli">Helicopter</button>
+      </div>
+      <div class="top-nav">
+        <button class="glass-circle" id="seatBackBtn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+      </div>
+
+      <div class="fuselage-scroll">
+        <div class="fuselage-body">
+          <div class="cockpit-windows">
+            <div class="windshield left"></div>
+            <div class="windshield right"></div>
+          </div>
+          <div class="seat-cols">
+            <span>A</span><span>C</span><span></span><span>D</span><span>F</span>
+          </div>
+          <div id="seatRowsContainer" style="width: 100%;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 5 & 6: BOARDING PASS -->
+    <section class="screen" id="passScreen">
+      <div class="top-nav">
+        <button class="glass-circle" id="passBackBtn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+      </div>
+
+      <div class="pass-container">
+        <div class="ticket-card-wrap">
+          <div class="ticket-top">
+            <svg class="ticket-map-bg" viewBox="0 0 360 220" preserveAspectRatio="xMidYMid slice">
+              <defs>
+                <pattern id="dotWorld" width="5" height="5" patternUnits="userSpaceOnUse">
+                  <circle cx="2" cy="2" r="1.1" fill="#ffffff" />
+                </pattern>
+                <clipPath id="worldClip">
+                  <path d="M25,35 L95,22 L120,45 L95,88 L72,102 L58,85 L35,70 Z" />
+                  <path d="M122,12 L152,10 L146,35 L125,32 Z" />
+                  <path d="M84,112 L118,118 L130,148 L108,195 L92,190 L82,145 Z" />
+                  <path d="M168,35 L215,28 L220,62 L175,68 Z" />
+                  <path d="M168,78 L215,78 L235,115 L212,165 L188,165 L178,125 L162,102 Z" />
+                  <path d="M218,30 L325,28 L335,72 L295,105 L245,95 L220,68 Z" />
+                  <path d="M285,135 L330,132 L338,168 L295,172 Z" />
+                </clipPath>
+              </defs>
+              <rect width="360" height="220" fill="url(#dotWorld)" clip-path="url(#worldClip)" />
+            </svg>
+
+            <div class="ticket-codes-row">
+              <div class="ticket-iata" id="passOrigCode">LBR</div>
+              <div style="color: var(--muted); font-size: 16px;">✈</div>
+              <div class="ticket-iata" style="text-align: right;" id="passDestCode">VRA</div>
+            </div>
+            <div class="ticket-cities-row">
+              <div id="passOrigCity">Labrea</div>
+              <div id="passDurText" style="text-align: center;">1h 0m</div>
+              <div id="passDestCity" style="text-align: right;">Varadero</div>
+            </div>
+            <div class="ticket-meta-row">
+              <div>
+                <div class="t-lbl">Seat</div>
+                <div class="t-val" id="passSeatVal">02C</div>
+              </div>
+              <div style="text-align: right;">
+                <div class="t-lbl">Distance</div>
+                <div class="t-val tabular" id="passDistVal">3,813 km</div>
+              </div>
+            </div>
+            <div class="ticket-meta-row">
+              <div>
+                <div class="t-lbl">Boarding</div>
+                <div class="t-val">Now</div>
+              </div>
+              <div style="text-align: right;">
+                <div class="t-lbl">Date</div>
+                <div class="t-val tabular" id="passDateVal">2026/04/27</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ticket-stub" id="ticketStub">
+            <div class="rip-zone" id="ripZone">
+              <div class="rip-knob" id="ripKnob"></div>
+            </div>
+            <canvas id="barcodeCanvas" width="340" height="56"></canvas>
+          </div>
+        </div>
+
+        <div class="airplane-mode-bar" id="airplaneModeBar">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <div class="orange-plane-icon">✈</div>
+            <div>
+              <div style="font-size: 15px; font-weight: 600;">Airplane Mode</div>
+              <div style="font-size: 12px; color: var(--muted);" id="apModeSummary">0 📱 | 0 📚 | 0 🧭</div>
+            </div>
+          </div>
+          <button id="editSoundBtn" style="background: transparent; border: none; color: #fff; font-size: 14px; font-weight: 500; cursor: pointer;">
+            Edit &rsaquo;
+          </button>
+        </div>
+
+        <button class="white-pill-btn" id="checkInBtn">Check in</button>
+      </div>
+    </section>
+
+    <!-- SCREEN 7: IN-FLIGHT -->
+    <section class="screen" id="flightScreen">
+      <div class="top-nav">
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+          <button class="glass-circle" id="flightPauseIconBtn" aria-label="Pause Menu">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          </button>
+          <button class="glass-circle" id="flightMuteBtn" aria-label="Cabin Sound">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><line id="muteSlash" x1="2" y1="2" x2="22" y2="22" stroke="#fff" stroke-width="2.2"/>
+            </svg>
+          </button>
+        </div>
+
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 10px;">
+          <div class="glass-pill-stack">
+            <button id="camRouteBtn" class="active" title="Full Route View">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M12 19h4.5a3.5 3.5 0 0 0 0-7h-8a3.5 3.5 0 0 1 0-7H13"/></svg>
+            </button>
+            <button id="camFollowBtn" title="Follow Plane">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
+            </button>
+          </div>
+
+          <button class="glass-circle" id="deckBtn" title="Flight Deck"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/></svg></button>
+          <button class="glass-circle" id="mapStyleBtn" title="Toggle Map Labels">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+          </button>
+
+          <button class="glass-circle" id="windowToggleBtn" title="Window Seat View">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="6"/><line x1="6" y1="12" x2="18" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="deck-sheet" id="deckSheet">
+        <div class="deck-head"><span>Flight Deck</span><button class="deck-x" id="deckX" aria-label="Close">&#10005;</button></div>
+        <div class="deck-lock" id="deckLock">Listen in on the cockpit: tower calls, takeoff and landing talk, and little crew moments.<br><button id="deckUnlock">Unlock Flight Deck (demo)</button></div>
+        <div class="deck-log" id="deckLog" hidden></div>
+      </div>
+      <div class="flight-bottom-bar">
+        <div id="timeToggleTap" style="cursor: pointer;" title="Tap to toggle min / MM:SS">
+          <div class="telemetry-label">Time Remaining</div>
+          <div class="telemetry-big tabular" id="flightTimeVal">60<span class="telemetry-unit">min</span></div>
+        </div>
+        <div style="text-align: right;">
+          <div class="telemetry-label">Distance Remaining</div>
+          <div class="telemetry-big tabular" id="flightDistVal">3,813<span class="telemetry-unit">km</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAUSE OVERLAY -->
+    <div class="pause-overlay" id="pauseOverlay">
+      <button class="pause-row" id="giveUpTriggerBtn">
+        <div class="pause-icon-circle" style="background: #d94336;">✕</div>
+        <span style="font-size: 17px; font-weight: 500;">Give up</span>
+      </button>
+
+      <div class="hold-giveup-pill" id="holdGiveUpPill">
+        <div class="hold-fill" id="holdFill"></div>
+        <span class="hold-label">Hold to give up</span>
+      </div>
+
+      <button class="pause-row" id="pauseApModeBtn">
+        <div class="pause-icon-circle" style="background: rgba(255,255,255,0.18);">✈</div>
+        <div>
+          <div style="font-size: 17px; font-weight: 500;">Airplane Mode</div>
+          <div style="font-size: 13px; color: var(--muted); margin-top: 2px;" id="pauseApStats">0 📱 | 0 📚 | 0 🧭</div>
+        </div>
+      </button>
+
+      <button class="pause-row" id="keepAwakeBtn">
+        <div class="pause-icon-circle" style="background: #5e66f0;">☀</div>
+        <div>
+          <div style="font-size: 17px; font-weight: 500;">Keep Screen Awake</div>
+          <div style="font-size: 13px; color: var(--muted); margin-top: 2px;" id="awakeLabel">Automatic ↕</div>
+        </div>
+      </button>
+
+      <div style="margin-top: auto;">
+        <button class="white-pill-btn" id="resumeFlightBtn">Resume Flight</button>
+      </div>
+    </div>
+
+    <!-- MODALS -->
+    <div class="modal-overlay" id="modalOverlay">
+      <div class="sheet-modal" id="modalBody"></div>
+    </div>
+  </div>
+
+  <script>
+    // Safe roundRect polyfill for older WebViews
+    if (!CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        this.beginPath();
+        this.moveTo(x + rad, y);
+        this.arcTo(x + w, y, x + w, y + h, rad);
+        this.arcTo(x + w, y + h, x, y + h, rad);
+        this.arcTo(x, y + h, x, y, rad);
+        this.arcTo(x, y, x + w, y, rad);
+        this.closePath();
+        return this;
+      };
+    }
+
+    const AIRPORTS = [
+      { code: 'LBR', city: 'Labrea', lon: -64.79, lat: -7.26 },
+      { code: 'OAL', city: 'Cacoal', lon: -61.38, lat: -11.49 },
+      { code: 'CIJ', city: 'Cobija', lon: -68.78, lat: -11.04 },
+      { code: 'RBB', city: 'Borba', lon: -59.59, lat: -4.39 },
+      { code: 'PVH', city: 'Porto Velho', lon: -63.90, lat: -8.71 },
+      { code: 'MAO', city: 'Manaus', lon: -60.05, lat: -3.04 },
+      { code: 'VRA', city: 'Varadero', lon: -81.15, lat: 23.03 },
+      { code: 'BOG', city: 'Bogotá', lon: -74.15, lat: 4.70 },
+      { code: 'LIM', city: 'Lima', lon: -77.11, lat: -12.02 },
+      { code: 'GRU', city: 'São Paulo', lon: -46.47, lat: -23.43 },
+      { code: 'SFO', city: 'San Francisco', lon: -122.37, lat: 37.62 },
+      { code: 'LAX', city: 'Los Angeles', lon: -118.41, lat: 33.94 },
+      { code: 'SAN', city: 'San Diego', lon: -117.19, lat: 32.73 },
+      { code: 'LAS', city: 'Las Vegas', lon: -115.15, lat: 36.08 },
+      { code: 'SEA', city: 'Seattle', lon: -122.31, lat: 47.45 },
+      { code: 'DEN', city: 'Denver', lon: -104.67, lat: 39.86 },
+      { code: 'DFW', city: 'Dallas', lon: -97.04, lat: 32.90 },
+      { code: 'IAH', city: 'Houston', lon: -95.34, lat: 29.99 },
+      { code: 'ORD', city: 'Chicago', lon: -87.90, lat: 41.97 },
+      { code: 'YYZ', city: 'Toronto', lon: -79.63, lat: 43.68 },
+      { code: 'JFK', city: 'New York', lon: -73.78, lat: 40.64 },
+      { code: 'IAD', city: 'Washington', lon: -77.45, lat: 38.95 },
+      { code: 'MIA', city: 'Miami', lon: -80.29, lat: 25.79 },
+      { code: 'MEX', city: 'Mexico City', lon: -99.07, lat: 19.44 },
+      { code: 'LHR', city: 'London', lon: -0.45, lat: 51.47 },
+      { code: 'CDG', city: 'Paris', lon: 2.55, lat: 49.01 },
+      { code: 'AMS', city: 'Amsterdam', lon: 4.76, lat: 52.31 },
+      { code: 'FRA', city: 'Frankfurt', lon: 8.56, lat: 50.03 },
+      { code: 'MAD', city: 'Madrid', lon: -3.57, lat: 40.49 },
+      { code: 'FCO', city: 'Rome', lon: 12.24, lat: 41.80 },
+      { code: 'DXB', city: 'Dubai', lon: 55.36, lat: 25.25 },
+      { code: 'SIN', city: 'Singapore', lon: 103.99, lat: 1.36 },
+      { code: 'HND', city: 'Tokyo', lon: 139.78, lat: 35.55 },
+      { code: 'ICN', city: 'Seoul', lon: 126.44, lat: 37.46 },
+      { code: 'SYD', city: 'Sydney', lon: 151.18, lat: -33.95 }
+    ];
+
+    const LANDMASSES = [
+      [[-168,65],[-156,71],[-140,70],[-125,70],[-105,72],[-82,66],[-76,61],[-62,53],[-55,48],[-67,45],[-74,40],[-81,31],[-81,25],[-83,29],[-90,29],[-97,26],[-96,19],[-88,21],[-84,11],[-78,8],[-84,9],[-92,15],[-105,20],[-112,28],[-117,32],[-123,38],[-124,48],[-135,57],[-152,60],[-165,61]],
+      [[-52,60],[-42,60],[-32,68],[-18,77],[-28,83],[-55,82],[-70,77],[-56,68]],
+      [[-85,22],[-78,22],[-74,20],[-80,21]],
+      [[-78,9],[-72,12],[-62,10],[-50,1],[-35,-6],[-38,-14],[-40,-22],[-48,-28],[-54,-34],[-63,-41],[-68,-52],[-72,-55],[-75,-46],[-71,-30],[-70,-18],[-78,-12],[-81,-5],[-79,2]],
+      [[-9,37],[-9,43],[-2,44],[-4,48],[2,51],[8,54],[8,58],[5,61],[14,68],[28,71],[33,69],[42,67],[58,69],[60,55],[46,45],[38,45],[29,41],[24,38],[22,40],[16,40],[12,44],[7,44],[3,42],[-5,36]],
+      [[-6,50],[1,51],[1,53],[-2,58],[-6,58],[-6,54],[-5,51]],
+      [[-17,15],[-13,28],[-6,36],[10,37],[12,33],[25,32],[32,31],[39,20],[43,12],[51,12],[49,4],[41,-2],[40,-11],[35,-24],[28,-33],[18,-35],[14,-22],[12,-12],[9,4],[3,6],[-8,5],[-15,11]],
+      [[29,41],[42,42],[50,40],[54,37],[62,36],[66,25],[73,20],[77,8],[81,15],[88,22],[92,21],[98,16],[100,13],[104,2],[104,10],[109,13],[108,21],[121,25],[122,31],[120,38],[126,38],[129,35],[131,42],[141,53],[160,56],[172,64],[178,66],[162,70],[135,72],[105,77],[82,73],[68,70],[58,69],[60,55],[46,45],[38,45]],
+      [[130,32],[136,34],[141,38],[145,44],[141,45],[138,39],[132,35]],
+      [[114,-22],[122,-17],[131,-12],[136,-12],[142,-11],[146,-18],[153,-27],[150,-37],[141,-38],[135,-34],[125,-34],[115,-34],[113,-26]]
+    ];
+
+    (function smoothCoasts() {
+      const chaikin = (p) => { const o = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } return o; };
+      for (let k = 0; k < LANDMASSES.length; k++) { let p = LANDMASSES[k]; for (let n = 0; n < 3; n++) p = chaikin(p); LANDMASSES[k] = p; }
+    })();
+
+    const MAP_LABELS = [
+      { text: 'NORTH\nAMERICA', lon: -102, lat: 44, kind: 'continent' },
+      { text: 'SOUTH\nAMERICA', lon: -58, lat: -18, kind: 'continent' },
+      { text: 'EUROPE', lon: 15, lat: 50, kind: 'continent' },
+      { text: 'AFRICA', lon: 20, lat: 8, kind: 'continent' },
+      { text: 'ASIA', lon: 92, lat: 46, kind: 'continent' },
+      { text: 'A M A Z O N   B A S I N', lon: -64, lat: -4, kind: 'region' },
+      { text: 'North\nAtlantic\nOcean', lon: -42, lat: 29, kind: 'ocean' },
+      { text: 'Arctic\nOcean', lon: -105, lat: 76, kind: 'ocean' }
+    ];
+
+    const STARS = Array.from({ length: 120 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: Math.random() * 1.1 + 0.3,
+      a: Math.random() * 0.45 + 0.15
+    }));
+
+    const state = {
+      screen: 'welcome',
+      origin: AIRPORTS.find(a => a.code === 'LBR'),
+      dest: AIRPORTS.find(a => a.code === 'VRA'),
+      durationMins: 60,
+      seat: '02C',
+      ripped: false,
+      cabinSound: false,
+      strictMode: true,
+      distractions: 0,
+      awakeMode: 'Automatic',
+      wakeLock: null,
+      flightStatus: 'IDLE',
+      camMode: 'route',
+      showLabels: true,
+      windowMode: false,
+      exactClockMode: false,
+      totalMs: 60 * 60 * 1000,
+      remainingMs: 60 * 60 * 1000,
+      endTime: 0,
+      timerInt: null,
+      history: (() => { try { return JSON.parse(localStorage.getItem('focusflight_1to1_v2') || '[]'); } catch (e) { return []; } })(),
+      camLon: -85,
+      camLat: 26,
+      targetLon: -85,
+      targetLat: 26,
+      zoom: 0.98,
+      targetZoom: 0.98,
+      draggingGlobe: false
+    };
+
+    const DEG = Math.PI / 180;
+
+    function haversineKm(a, b) {
+      const R = 6371;
+      const dLat = (b.lat - a.lat) * DEG;
+      const dLon = (b.lon - a.lon) * DEG;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * DEG) * Math.cos(b.lat * DEG) * Math.sin(dLon / 2) ** 2;
+      return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+    }
+
+    function formatMins(m) {
+      if (m < 60) return `${m}m`;
+      return `${Math.floor(m / 60)}h ${m % 60}m`;
+    }
+
+    function slerpLonLat(a, b, t) {
+      const toV = (p) => [Math.cos(p.lat * DEG) * Math.sin(p.lon * DEG), Math.sin(p.lat * DEG), Math.cos(p.lat * DEG) * Math.cos(p.lon * DEG)];
+      const u = toV(a), v = toV(b);
+      const dot = Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]));
+      const om = Math.acos(dot);
+      if (om < 0.0001) return { lon: a.lon, lat: a.lat };
+      const s = Math.sin(om);
+      const w1 = Math.sin((1 - t) * om) / s;
+      const w2 = Math.sin(t * om) / s;
+      const x = w1 * u[0] + w2 * v[0];
+      const y = w1 * u[1] + w2 * v[1];
+      const z = w1 * u[2] + w2 * v[2];
+      return {
+        lat: Math.asin(Math.max(-1, Math.min(1, y))) / DEG,
+        lon: Math.atan2(x, z) / DEG
+      };
+    }
+
+    function getCandidateDestinations() {
+      return AIRPORTS
+        .filter(a => a.code !== state.origin.code)
+        .map(a => {
+          const km = haversineKm(state.origin, a);
+          const estMins = Math.max(10, Math.round(km / 12.8));
+          return { ap: a, km, estMins };
+        })
+        .sort((a, b) => Math.abs(a.estMins - state.durationMins) - Math.abs(b.estMins - state.durationMins));
+    }
+
+    const SFX = {
+      ctx: null,
+      cabinSrc: null,
+      boot() {
+        if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      tick() {
+        if (!this.ctx) return;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(1200, this.ctx.currentTime);
+        g.gain.setValueAtTime(0.03, this.ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.018);
+        o.connect(g); g.connect(this.ctx.destination);
+        o.start(); o.stop(this.ctx.currentTime + 0.02);
+      },
+      chime() {
+        this.boot();
+        const t = this.ctx.currentTime;
+        [987.77, 783.99].forEach((f, i) => {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(f, t + i * 0.22);
+          g.gain.setValueAtTime(0.001, t + i * 0.22);
+          g.gain.exponentialRampToValueAtTime(0.16, t + i * 0.22 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.22 + 0.72);
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(t + i * 0.22); o.stop(t + i * 0.22 + 0.78);
+        });
+      },
+      tear() {
+        this.boot();
+        const len = Math.floor(this.ctx.sampleRate * 0.28);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const env = Math.sin((i / len) * Math.PI);
+          d[i] = (Math.random() * 2 - 1) * env * 0.36;
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.value = 2600;
+        flt.Q.value = 1.1;
+        src.connect(flt); flt.connect(this.ctx.destination);
+        src.start();
+      },
+      setCabin(on) {
+        this.boot();
+        if (!on && this.cabinSrc) {
+          this.cabinSrc.stop();
+          this.cabinSrc = null;
+          return;
+        }
+        if (on && !this.cabinSrc) {
+          const len = this.ctx.sampleRate * 3;
+          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          let last = 0;
+          for (let i = 0; i < len; i++) {
+            last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04;
+            d[i] = last * 2.5;
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+          src.loop = true;
+          const flt = this.ctx.createBiquadFilter();
+          flt.type = 'lowpass';
+          flt.frequency.value = 175;
+          const g = this.ctx.createGain();
+          g.gain.value = 0.26;
+          src.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
+          src.start();
+          this.cabinSrc = src;
+        }
+      }
+    };
+
+    // 3D Globe Renderer
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+    const frameEl = document.querySelector('.phone-frame');
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const r = frameEl.getBoundingClientRect();
+      canvas.width = r.width * dpr;
+      canvas.height = r.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function project(lon, lat, R, cx, cy) {
+      const la = lat * DEG;
+      const dLon = (lon - state.camLon) * DEG;
+      const cLat = state.camLat * DEG;
+      const x0 = R * Math.cos(la) * Math.sin(dLon);
+      const y0 = -R * Math.sin(la);
+      const z0 = R * Math.cos(la) * Math.cos(dLon);
+      const y = y0 * Math.cos(cLat) + z0 * Math.sin(cLat);
+      const z = -y0 * Math.sin(cLat) + z0 * Math.cos(cLat);
+      return { x: cx + x0, y: cy + y, z, rx: x0, ry: y };
+    }
+
+    function drawLandPoly(poly, R, cx, cy) {
+      const pts = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = project(poly[i][0], poly[i][1], R, cx, cy);
+        const nxt = poly[(i + 1) % poly.length];
+        const b = project(nxt[0], nxt[1], R, cx, cy);
+        if (a.z >= 0) pts.push({ x: a.x, y: a.y });
+        if ((a.z >= 0 && b.z < 0) || (a.z < 0 && b.z >= 0)) {
+          const t = a.z / (a.z - b.z);
+          const ix = a.rx + t * (b.rx - a.rx);
+          const iy = a.ry + t * (b.ry - a.ry);
+          const len = Math.hypot(ix, iy) || 1;
+          pts.push({ x: cx + (ix / len) * R, y: cy + (iy / len) * R });
+        }
+      }
+      if (pts.length < 3) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawYellowPill(x, y, code, active) {
+      const w = 56, h = 23, r = 7;
+      ctx.save();
+      ctx.globalAlpha = active ? 1 : 0.36;
+      ctx.roundRect(x - w / 2, y - h / 2, w, h, r);
+      ctx.fillStyle = active ? '#f5d000' : '#252314';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = active ? '#111111' : '#f5d000';
+      ctx.stroke();
+
+      ctx.fillStyle = active ? '#111111' : '#f5d000';
+      ctx.font = '700 11px -apple-system, SF Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`✈ ${code}`, x, y + 0.5);
+      ctx.restore();
+    }
+
+    function tracePlane() {
+      ctx.beginPath();
+      ctx.moveTo(0, -14); ctx.lineTo(3.5, -3); ctx.lineTo(14, 3); ctx.lineTo(14, 6.5);
+      ctx.lineTo(3.5, 3.5); ctx.lineTo(3.5, 10); ctx.lineTo(7.5, 13.5); ctx.lineTo(7.5, 15.5);
+      ctx.lineTo(0, 13); ctx.lineTo(-7.5, 15.5); ctx.lineTo(-7.5, 13.5); ctx.lineTo(-3.5, 10);
+      ctx.lineTo(-3.5, 3.5); ctx.lineTo(-14, 6.5); ctx.lineTo(-14, 3); ctx.lineTo(-3.5, -3);
+      ctx.closePath();
+    }
+
+    function drawYellowSquareBadge(x, y, isOrigin) {
+      const s = 30;
+      ctx.save();
+      ctx.roundRect(x - s / 2, y - s / 2, s, s, 8);
+      ctx.fillStyle = '#0e0f12';
+      ctx.fill();
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#f5d000';
+      ctx.stroke();
+      ctx.fillStyle = '#f5d000';
+      ctx.font = '700 14px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.translate(x, y); ctx.rotate(isOrigin ? Math.PI / 4 : 3 * Math.PI / 4); ctx.scale(0.62, 0.62); tracePlane(); ctx.fill();
+      ctx.restore();
+    }
+
+    let badgeHitAreas = [];
+
+    function renderLoop() {
+      const rect = frameEl.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      if (!state.draggingGlobe) {
+        if (state.screen === 'flight' && state.flightStatus === 'FLYING' && state.camMode === 'follow') {
+          const prog = 1 - state.remainingMs / state.totalMs;
+          const pos = slerpLonLat(state.origin, state.dest, prog);
+          state.targetLon = pos.lon;
+          state.targetLat = pos.lat;
+        }
+        let dLon = state.targetLon - state.camLon;
+        while (dLon > 180) dLon -= 360;
+        while (dLon < -180) dLon += 360;
+        state.camLon += dLon * 0.085;
+        state.camLat += (state.targetLat - state.camLat) * 0.085;
+        state.zoom += (state.targetZoom - state.zoom) * 0.085;
+      }
+
+      const cx = w / 2;
+      const cy = state.screen === 'pass' ? h * 0.34 : state.screen === 'flight' ? h * 0.50 : state.screen === 'welcome' ? h * 0.52 : state.screen === 'home' ? h * 0.34 : h * 0.41;
+      const baseR = Math.min(w, h) * 0.54;
+      const R = baseR * state.zoom;
+
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+      STARS.forEach(s => {
+        ctx.fillStyle = `rgba(255,255,255,${s.a})`;
+        ctx.beginPath();
+        ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      if (state.zoom < 1.85) {
+        const glow = ctx.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.07);
+        glow.addColorStop(0, 'rgba(190, 212, 222, 0.34)');
+        glow.addColorStop(0.55, 'rgba(155, 180, 195, 0.12)');
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 1.07, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#111214';
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = '#2d2e31';
+      LANDMASSES.forEach(poly => drawLandPoly(poly, R, cx, cy));
+
+      if (state.showLabels) {
+        MAP_LABELS.forEach(lbl => { if (state.screen === 'flight' || state.screen === 'welcome' || state.screen === 'home') return;
+          const p = project(lbl.lon, lbl.lat, R, cx, cy);
+          if (p.z < R * 0.15) return;
+          ctx.save();
+          ctx.textAlign = 'center';
+          if (lbl.kind === 'continent') {
+            ctx.font = '600 11px -apple-system, sans-serif';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.40)';
+          } else if (lbl.kind === 'region') {
+            ctx.font = '600 9px -apple-system, sans-serif';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+          } else {
+            ctx.font = 'italic 500 10px -apple-system, sans-serif';
+            ctx.fillStyle = 'rgba(165, 195, 208, 0.55)';
+          }
+          lbl.text.split('\n').forEach((line, idx) => ctx.fillText(line, p.x, p.y + idx * 12));
+          ctx.restore();
+        });
+
+        AIRPORTS.forEach(ap => {
+          const p = project(ap.lon, ap.lat, R, cx, cy);
+          if (p.z < R * 0.25) return; if (state.screen === 'welcome' || (state.screen === 'home' && ap.code !== state.origin.code)) return; if (state.screen === 'flight' && (ap.code === state.origin.code || ap.code === state.dest.code)) return;
+          ctx.fillStyle = 'rgba(255,255,255,0.42)';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+          if (state.screen === 'welcome' || state.screen === 'home' || state.screen === 'flight') {
+            ctx.font = '500 10px -apple-system, sans-serif';
+            ctx.fillStyle = 'rgba(255,255,255,0.62)';
+            ctx.textAlign = 'left';
+            ctx.fillText(ap.city, p.x + 5, p.y + 3);
+          }
+        });
+      }
+
+      ctx.strokeStyle = 'rgba(205, 222, 232, 0.38)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R - 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      badgeHitAreas = [];
+
+      if (state.screen === 'home' || state.screen === 'book') {
+        const origP = project(state.origin.lon, state.origin.lat, R, cx, cy);
+
+        if (state.screen === 'book') {
+          const radarR = Math.min(w * 0.37, 148);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+          ctx.beginPath();
+          ctx.arc(origP.x, origP.y, radarR, 0, Math.PI * 2);
+          ctx.fill();
+
+          const destP = project(state.dest.lon, state.dest.lat, R, cx, cy);
+          if (destP.z > 0) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3.2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(origP.x, origP.y);
+            ctx.lineTo(destP.x, destP.y);
+            ctx.stroke();
+          }
+
+          getCandidateDestinations().slice(0, 5).forEach(c => {
+            const p = project(c.ap.lon, c.ap.lat, R, cx, cy);
+            if (p.z > 0) {
+              drawYellowPill(p.x, p.y, c.ap.code, c.ap.code === state.dest.code);
+              badgeHitAreas.push({ ap: c.ap, x: p.x, y: p.y });
+            }
+          });
+        }
+
+        const pulseScale = 22 + Math.sin(Date.now() * 0.004) * 3;
+        ctx.fillStyle = 'rgba(185, 185, 195, 0.32)';
+        ctx.beginPath();
+        ctx.arc(origP.x, origP.y, pulseScale, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(origP.x, origP.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.arc(origP.x, origP.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (state.screen === 'pass' || state.screen === 'flight') {
+        const steps = 160;
+        const prog = state.screen === 'flight' ? 1 - state.remainingMs / state.totalMs : 1;
+
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const pt = slerpLonLat(state.origin, state.dest, i / steps);
+          const p = project(pt.lon, pt.lat, R, cx, cy);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = state.screen === 'flight' ? 'rgba(255,255,255,0.28)' : '#ffffff';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        if (state.screen === 'flight' && prog > 0.01) {
+          const maxI = Math.max(1, Math.floor(steps * prog));
+          ctx.beginPath();
+          for (let i = 0; i <= maxI; i++) {
+            const pt = slerpLonLat(state.origin, state.dest, i / steps);
+            const p = project(pt.lon, pt.lat, R, cx, cy);
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3.6;
+          ctx.stroke();
+        }
+
+        const pOrig = project(state.origin.lon, state.origin.lat, R, cx, cy);
+        const pDest = project(state.dest.lon, state.dest.lat, R, cx, cy);
+
+        if (state.screen === 'pass') {
+          drawYellowPill(pOrig.x, pOrig.y, state.origin.code, true);
+          drawYellowPill(pDest.x, pDest.y, state.dest.code, true);
+        } else {
+          drawYellowSquareBadge(pOrig.x, pOrig.y, true);
+          drawYellowSquareBadge(pDest.x, pDest.y, false);
+
+          const pos = slerpLonLat(state.origin, state.dest, prog);
+          const pos2 = prog > 0.97 ? slerpLonLat(state.origin, state.dest, prog - 0.02) : slerpLonLat(state.origin, state.dest, prog + 0.02);
+          const p1 = project(pos.lon, pos.lat, R, cx, cy);
+          const p2 = project(pos2.lon, pos2.lat, R, cx, cy);
+          const flip = prog > 0.97 ? -1 : 1; const ang = Math.atan2((p2.y - p1.y) * flip, (p2.x - p1.x) * flip) + Math.PI / 2;
+
+          ctx.save();
+          ctx.translate(p1.x, p1.y);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowColor = 'rgba(0,0,0,0.65)';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.moveTo(0, -14); ctx.lineTo(3.5, -3); ctx.lineTo(14, 3); ctx.lineTo(14, 6.5);
+          ctx.lineTo(3.5, 3.5); ctx.lineTo(3.5, 10); ctx.lineTo(7.5, 13.5); ctx.lineTo(7.5, 15.5);
+          ctx.lineTo(0, 13); ctx.lineTo(-7.5, 15.5); ctx.lineTo(-7.5, 13.5); ctx.lineTo(-3.5, 10);
+          ctx.lineTo(-3.5, 3.5); ctx.lineTo(-14, 6.5); ctx.lineTo(-14, 3); ctx.lineTo(-3.5, -3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      if (state.screen === 'welcome' || state.screen === 'flight') {
+        const pole = project(-100, 82, R, cx, cy);
+        if (pole.z > 0) {
+          ctx.fillStyle = 'rgba(220, 224, 230, 0.36)';
+          ctx.beginPath();
+          ctx.ellipse(pole.x, pole.y, state.screen === 'flight' ? 16 : 26, state.screen === 'flight' ? 5 : 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+      if (state.screen === 'flight') {
+        const gb = ctx.createLinearGradient(0, h - 170, 0, h);
+        gb.addColorStop(0, 'rgba(0,0,0,0)'); gb.addColorStop(1, 'rgba(0,0,0,0.82)');
+        ctx.fillStyle = gb; ctx.fillRect(0, h - 170, w, 170);
+        const gt = ctx.createLinearGradient(0, 0, 0, 110);
+        gt.addColorStop(0, 'rgba(0,0,0,0.55)'); gt.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gt; ctx.fillRect(0, 0, w, 110);
+      }
+      requestAnimationFrame(renderLoop);
+    }
+    requestAnimationFrame(renderLoop);
+
+    // Interactive Globe Drag + Airport Badge Tap
+    let gDragStart = null, gMoved = 0;
+    canvas.addEventListener('pointerdown', (e) => {
+      state.draggingGlobe = true;
+      gDragStart = { x: e.clientX, y: e.clientY, lon: state.camLon, lat: state.camLat };
+      gMoved = 0;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!state.draggingGlobe || !gDragStart) return;
+      const dx = e.clientX - gDragStart.x, dy = e.clientY - gDragStart.y;
+      gMoved = Math.hypot(dx, dy);
+      const sens = 57.3 / (Math.min(frameEl.clientWidth, frameEl.clientHeight) * 0.54 * state.zoom);
+      state.camLon = gDragStart.lon - dx * sens;
+      state.camLat = Math.max(-70, Math.min(70, gDragStart.lat + dy * sens));
+      state.targetLon = state.camLon;
+      state.targetLat = state.camLat;
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (state.draggingGlobe && gMoved < 6 && state.screen === 'book') {
+        const r = canvas.getBoundingClientRect();
+        const x = e.clientX - r.left, y = e.clientY - r.top;
+        for (const hit of badgeHitAreas) {
+          if (Math.abs(x - hit.x) < 34 && Math.abs(y - hit.y) < 18) {
+            state.dest = hit.ap;
+            renderDestCarousel();
+            break;
+          }
+        }
+      }
+      state.draggingGlobe = false;
+      gDragStart = null;
+    });
+
+    // Window Seat Animation
+    const winCanvas = document.getElementById('winCanvas');
+    const wCtx = winCanvas.getContext('2d');
+    const CLOUDS = Array.from({ length: 16 }, (_, i) => ({
+      x: Math.random() * 380 - 40,
+      y: 200 + (i % 5) * 26 + Math.random() * 14,
+      w: 70 + Math.random() * 80,
+      h: 22 + Math.random() * 16,
+      speed: 0.35 + (i % 4) * 0.2
+    }));
+
+    function renderWindow(t) {
+      if (state.windowMode && state.screen === 'flight') {
+        const w = winCanvas.width, h = winCanvas.height;
+        const sky = wCtx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#07090f');
+        sky.addColorStop(0.55, '#192233');
+        sky.addColorStop(1, '#4c5363');
+        wCtx.fillStyle = sky;
+        wCtx.fillRect(0, 0, w, h);
+
+        for (let i = 0; i < 22; i++) {
+          wCtx.fillStyle = `rgba(255,255,255,${0.25 + (i % 3) * 0.2})`;
+          wCtx.fillRect((i * 47) % w, (i * 29) % 150, 1.5, 1.5);
+        }
+
+        CLOUDS.forEach(c => {
+          c.x -= c.speed;
+          if (c.x + c.w < -20) c.x = w + 30;
+          const g = wCtx.createRadialGradient(c.x + c.w / 2, c.y, 4, c.x + c.w / 2, c.y, c.w * 0.55);
+          g.addColorStop(0, 'rgba(215, 222, 232, 0.32)');
+          g.addColorStop(1, 'rgba(215, 222, 232, 0)');
+          wCtx.fillStyle = g;
+          wCtx.beginPath();
+          wCtx.ellipse(c.x + c.w / 2, c.y, c.w / 2, c.h / 2, 0, 0, Math.PI * 2);
+          wCtx.fill();
+        });
+
+        const bob = Math.sin(t * 0.002) * 1.8;
+        wCtx.save();
+        wCtx.translate(0, bob);
+        const wg = wCtx.createLinearGradient(0, 265, 220, 360);
+        wg.addColorStop(0, '#808794'); wg.addColorStop(1, '#292c34');
+        wCtx.fillStyle = wg;
+        wCtx.beginPath();
+        wCtx.moveTo(-10, 360); wCtx.lineTo(215, 285); wCtx.lineTo(225, 258);
+        wCtx.lineTo(234, 258); wCtx.lineTo(228, 296); wCtx.lineTo(30, 410);
+        wCtx.closePath();
+        wCtx.fill();
+
+        if (Math.floor(t / 950) % 2 === 0 && (t % 950) < 130) {
+          wCtx.fillStyle = '#ffffff';
+          wCtx.shadowColor = '#ffffff';
+          wCtx.shadowBlur = 14;
+          wCtx.beginPath();
+          wCtx.arc(229, 258, 3.2, 0, Math.PI * 2);
+          wCtx.fill();
+          wCtx.shadowBlur = 0;
+        }
+        wCtx.restore();
+      }
+      requestAnimationFrame(renderWindow);
+    }
+    requestAnimationFrame(renderWindow);
+
+    document.getElementById('shadeRange').oninput = (e) => {
+      document.getElementById('winShade').style.height = `${e.target.value}%`;
+    };
+
+    // Screen Navigation
+    function goToScreen(name) {
+      state.screen = name;
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(`${name}Screen`).classList.add('active');
+      document.getElementById('windowOverlay').classList.remove('active');
+      state.windowMode = false;
+
+      if (name === 'welcome') {
+        state.targetLon = -85; state.targetLat = 26; state.targetZoom = 0.98;
+      } else if (name === 'home') {
+        state.targetLon = state.origin.lon; state.targetLat = state.origin.lat; state.targetZoom = 1.0;
+        updateHomeUI();
+      } else if (name === 'book') {
+        state.targetLon = state.origin.lon + 3; state.targetLat = state.origin.lat - 1; state.targetZoom = 2.35;
+        renderRuler();
+        requestAnimationFrame(() => selectDurationFromRuler(state.durationMins));
+      } else if (name === 'seat') {
+        buildSeats();
+      } else if (name === 'pass') {
+        const mid = slerpLonLat(state.origin, state.dest, 0.5);
+        state.targetLon = mid.lon; state.targetLat = mid.lat - 5; state.targetZoom = 1.15;
+        resetTicketState();
+        populateBoardingPass();
+      } else if (name === 'flight') {
+        focusFlightCam();
+      }
+    }
+
+    function focusFlightCam() {
+      const fr = frameEl.getBoundingClientRect();
+      const m = Math.min(fr.width, fr.height);
+      const baseR = m * 0.54;
+      const prog = 1 - state.remainingMs / state.totalMs;
+      if (state.camMode === 'route') {
+        const mid = slerpLonLat(state.origin, state.dest, 0.5);
+        state.targetLon = mid.lon;
+        state.targetLat = mid.lat;
+        const half = Math.min(1.4, Math.max(0.012, haversineKm(state.origin, state.dest) / 6371 / 2));
+        state.targetZoom = Math.max(1, Math.min((m * 0.36 / Math.sin(half)) / baseR, 40));
+      } else {
+        const pos = slerpLonLat(state.origin, state.dest, prog);
+        state.targetLon = pos.lon;
+        state.targetLat = pos.lat;
+        state.targetZoom = 6;
+      }
+    }
+
+    function updateHomeUI() {
+      const hr = new Date().getHours();
+      document.getElementById('greetingLabel').textContent = hr < 12 ? 'Good morning!' : hr < 17 ? 'Good afternoon!' : 'Good night!';
+      document.getElementById('homeCityBtn').textContent = state.origin.city;
+      document.getElementById('historyCountSub').textContent = `${state.history.length} flight${state.history.length === 1 ? '' : 's'}`;
+      const hrs = (state.history.reduce((s, x) => s + x.mins, 0) / 60).toFixed(1);
+      document.getElementById('trendsTotalSub').textContent = `${hrs}h focused`;
+      document.getElementById('settingsHomeSub').textContent = state.origin.code;
+    }
+
+    // Ruler
+    const MIN_DUR = 10, MAX_DUR = 300, STEP_PX = 14;
+    const rulerWrap = document.getElementById('rulerWrap');
+    const rulerTrack = document.getElementById('rulerTrack');
+    let rulerOffset = 0;
+
+    function renderRuler() {
+      rulerTrack.innerHTML = '';
+      for (let m = MIN_DUR; m <= MAX_DUR; m += 2) {
+        const col = document.createElement('div');
+        const isMajor = m % 10 === 0;
+        col.className = `tick-col ${isMajor ? 'major' : ''}`;
+        col.dataset.mins = m;
+        col.innerHTML = `<div class="tick-line"></div>${isMajor ? `<div class="tick-label">${formatMins(m)}</div>` : ''}`;
+        rulerTrack.appendChild(col);
+      }
+    }
+
+    function positionRuler(mins) {
+      const center = (rulerWrap.clientWidth || 380) / 2;
+      const idx = (mins - MIN_DUR) / 2;
+      rulerOffset = center - idx * STEP_PX - STEP_PX / 2;
+      rulerTrack.style.transform = `translateX(${rulerOffset}px)`;
+      document.querySelectorAll('.tick-col').forEach(c => {
+        c.classList.toggle('active-label', Math.abs(Number(c.dataset.mins) - mins) <= 4);
+      });
+    }
+
+    function selectDurationFromRuler(mins) {
+      const clamped = Math.max(MIN_DUR, Math.min(MAX_DUR, Math.round(mins / 2) * 2));
+      if (clamped !== state.durationMins) SFX.tick();
+      state.durationMins = clamped;
+      positionRuler(state.durationMins);
+      const cands = getCandidateDestinations();
+      state.dest = cands[0].ap;
+      renderDestCarousel();
+    }
+
+    let rDrag = false, rStartX = 0, rStartOff = 0;
+    rulerWrap.addEventListener('pointerdown', (e) => {
+      SFX.boot();
+      rDrag = true; rStartX = e.clientX; rStartOff = rulerOffset;
+      rulerWrap.setPointerCapture(e.pointerId);
+    });
+    rulerWrap.addEventListener('pointermove', (e) => {
+      if (!rDrag) return;
+      const dx = e.clientX - rStartX;
+      const center = (rulerWrap.clientWidth || 380) / 2;
+      const rawIdx = (center - (rStartOff + dx) - STEP_PX / 2) / STEP_PX;
+      selectDurationFromRuler(Math.round(rawIdx) * 2 + MIN_DUR);
+    });
+    rulerWrap.addEventListener('pointerup', () => { rDrag = false; });
+    rulerWrap.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      SFX.boot();
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      selectDurationFromRuler(state.durationMins + (delta > 0 ? 2 : -2));
+    }, { passive: false });
+
+    function renderDestCarousel() {
+      const car = document.getElementById('destCarousel');
+      car.innerHTML = '';
+      getCandidateDestinations().slice(0, 6).forEach(({ ap }) => {
+        const isSel = ap.code === state.dest.code;
+        const card = document.createElement('button');
+        card.className = `dest-card ${isSel ? 'selected' : ''}`;
+        card.innerHTML = `
+          <div class="iata-tag">✈ ${ap.code}</div>
+          <div class="dest-card-city">${ap.city}</div>
+          <div class="dest-card-dur">${formatMins(state.durationMins)}</div>
+        `;
+        card.onclick = () => { state.dest = ap; renderDestCarousel(); };
+        car.appendChild(card);
+      });
+    }
+
+    // 22-Row Cabin Seat Map
+    function buildSeats() {
+      const taken = new Set();
+      const wrap = document.getElementById('seatRowsContainer');
+      wrap.innerHTML = '';
+      for (let r = 1; r <= 22; r++) {
+        if (r === 19) {
+          const div = document.createElement('div');
+          div.className = 'wing-exit-divider';
+          wrap.appendChild(div);
+        }
+        const rowNum = String(r).padStart(2, '0');
+        const row = document.createElement('div');
+        row.className = 'seat-row';
+        ['A', 'C', 'NUM', 'D', 'F'].forEach(col => {
+          if (col === 'NUM') {
+            const n = document.createElement('div');
+            n.className = 'row-num';
+            n.textContent = rowNum;
+            row.appendChild(n);
+            return;
+          }
+          const code = `${rowNum}${col}`;
+          const btn = document.createElement('button');
+          btn.className = `seat-sq ${taken.has(code) ? 'taken' : ''} `;
+          btn.disabled = taken.has(code);
+          btn.onclick = () => {
+            state.seat = code;
+            goToScreen('pass');
+          };
+          row.appendChild(btn);
+        });
+        wrap.appendChild(row);
+      }
+    }
+
+    // Boarding Pass + Barcode + Tear
+    function drawBarcode() {
+      const bc = document.getElementById('barcodeCanvas');
+      const bCtx = bc.getContext('2d');
+      bCtx.fillStyle = '#ffffff';
+      bCtx.fillRect(0, 0, bc.width, bc.height);
+      bCtx.fillStyle = '#000000';
+      bCtx.fillRect(4, 3, 7, 50); bCtx.fillRect(14, 3, 2, 50); bCtx.fillRect(19, 3, 4, 50);
+
+      const cols = 42, rows = 10;
+      const cw = (bc.width - 56) / cols, ch = (bc.height - 6) / rows;
+      let seed = state.origin.code.charCodeAt(0) * 31 + state.dest.code.charCodeAt(1) * 17;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          if ((seed & 1) === 0 || (c % 7 === 0)) {
+            bCtx.fillRect(28 + c * cw, 3 + r * ch, Math.ceil(cw), Math.ceil(ch));
+          }
+        }
+      }
+      bCtx.fillRect(bc.width - 23, 3, 4, 50); bCtx.fillRect(bc.width - 16, 3, 2, 50); bCtx.fillRect(bc.width - 11, 3, 7, 50);
+    }
+
+    function populateBoardingPass() {
+      const km = haversineKm(state.origin, state.dest);
+      const now = new Date();
+      document.getElementById('passOrigCode').textContent = state.origin.code;
+      document.getElementById('passDestCode').textContent = state.dest.code;
+      document.getElementById('passOrigCity').textContent = state.origin.city;
+      document.getElementById('passDestCity').textContent = state.dest.city;
+      document.getElementById('passDurText').textContent = formatMins(state.durationMins);
+      document.getElementById('passSeatVal').textContent = state.seat;
+      document.getElementById('passDistVal').textContent = `${km.toLocaleString()} km`;
+      document.getElementById('passDateVal').textContent = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+      drawBarcode();
+    }
+
+    function resetTicketState() {
+      state.ripped = false;
+      const stub = document.getElementById('ticketStub');
+      stub.classList.remove('ripped');
+      stub.style.transform = '';
+      document.getElementById('ripKnob').style.left = '24px';
+      document.getElementById('airplaneModeBar').classList.remove('visible');
+      document.getElementById('checkInBtn').textContent = 'Check in';
+    }
+
+    function completeRip() {
+      if (state.ripped) return;
+      state.ripped = true;
+      SFX.tear();
+      const stub = document.getElementById('ticketStub');
+      stub.style.transform = '';
+      stub.classList.add('ripped');
+      document.getElementById('airplaneModeBar').classList.add('visible');
+      document.getElementById('checkInBtn').textContent = 'Boarding';
+      updateApModeLabel();
+    }
+
+    const ripZone = document.getElementById('ripZone');
+    const ripKnob = document.getElementById('ripKnob');
+    const stubEl = document.getElementById('ticketStub');
+    let ripping = false, ripStartX = 0;
+
+    ripZone.addEventListener('pointerdown', (e) => {
+      if (state.ripped) return;
+      ripping = true;
+      ripStartX = e.clientX;
+      ripZone.setPointerCapture(e.pointerId);
+    });
+    ripZone.addEventListener('pointermove', (e) => {
+      if (!ripping || state.ripped) return;
+      const maxW = stubEl.clientWidth - 44;
+      const dx = Math.max(0, Math.min(maxW, e.clientX - ripStartX));
+      const pct = dx / maxW;
+      ripKnob.style.left = `${24 + dx}px`;
+      stubEl.style.transition = 'none';
+      stubEl.style.transform = `translateY(${pct * 16}px) rotate(${-pct * 4.5}deg)`;
+      if (pct >= 0.6) {
+        ripping = false;
+        stubEl.style.transition = '';
+        completeRip();
+      }
+    });
+    ripZone.addEventListener('pointerup', () => {
+      if (ripping && !state.ripped) {
+        ripping = false;
+        stubEl.style.transition = '';
+        stubEl.style.transform = '';
+        ripKnob.style.left = '24px';
+      }
+    });
+
+    document.getElementById('checkInBtn').onclick = () => {
+      if (!state.ripped) completeRip();
+      else startFlight();
+    };
+
+    function updateApModeLabel() {
+      const txt = `${state.distractions} 📱 | 0 📚 | 0 🧭`;
+      document.getElementById('apModeSummary').textContent = txt;
+      document.getElementById('pauseApStats').textContent = txt;
+    }
+
+    // In-Flight Timer
+    function startFlight() { try { FX.onStart(); } catch (e) {}
+      SFX.chime();
+      if (state.cabinSound) SFX.setCabin(true);
+      state.flightStatus = 'FLYING';
+      state.distractions = 0;
+      state.totalMs = state.durationMins * 60 * 1000;
+      state.remainingMs = state.totalMs;
+      state.endTime = Date.now() + state.totalMs;
+      goToScreen('flight');
+      updateFlightHUD();
+      requestWakeLockIfNeeded();
+      clearInterval(state.timerInt);
+      state.timerInt = setInterval(() => {
+        if (state.flightStatus !== 'FLYING') return;
+        state.remainingMs = Math.max(0, state.endTime - Date.now());
+        updateFlightHUD();
+        if (state.remainingMs <= 0) finishFlight();
+      }, 250);
+    }
+
+    function updateFlightHUD() {
+      const prog = 1 - state.remainingMs / state.totalMs;
+      const km = haversineKm(state.origin, state.dest);
+      const remKm = Math.max(0, Math.round(km * (1 - prog)));
+      const timeEl = document.getElementById('flightTimeVal');
+      if (state.exactClockMode) {
+        const sec = Math.max(0, Math.ceil(state.remainingMs / 1000));
+        const m = Math.floor(sec / 60), s = sec % 60;
+        timeEl.innerHTML = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      } else {
+        const minsLeft = Math.max(0, Math.ceil(state.remainingMs / 60000));
+        timeEl.innerHTML = `${minsLeft}<span class="telemetry-unit">min</span>`;
+      }
+      document.getElementById('flightDistVal').innerHTML = `${remKm.toLocaleString()}<span class="telemetry-unit">km</span>`;
+      document.getElementById('muteSlash').style.display = state.cabinSound ? 'none' : 'block';
+    }
+
+    document.getElementById('timeToggleTap').onclick = () => {
+      state.exactClockMode = !state.exactClockMode;
+      updateFlightHUD();
+    };
+    document.getElementById('flightMuteBtn').onclick = () => {
+      state.cabinSound = !state.cabinSound;
+      SFX.setCabin(state.cabinSound);
+      updateFlightHUD();
+    };
+    document.getElementById('camRouteBtn').onclick = () => {
+      state.camMode = 'route';
+      document.getElementById('camRouteBtn').classList.add('active');
+      document.getElementById('camFollowBtn').classList.remove('active');
+      focusFlightCam();
+    };
+    document.getElementById('camFollowBtn').onclick = () => {
+      state.camMode = 'follow';
+      document.getElementById('camFollowBtn').classList.add('active');
+      document.getElementById('camRouteBtn').classList.remove('active');
+      focusFlightCam();
+    };
+    document.getElementById('mapStyleBtn').onclick = () => { state.showLabels = !state.showLabels; };
+    document.getElementById('windowToggleBtn').onclick = () => {
+      state.windowMode = !state.windowMode;
+      document.getElementById('windowOverlay').classList.toggle('active', state.windowMode);
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && state.flightStatus === 'FLYING' && state.strictMode) {
+        state.distractions += 1;
+        updateApModeLabel();
+      }
+    });
+
+    // Pause Overlay & Hold to Give Up
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    const giveUpTriggerBtn = document.getElementById('giveUpTriggerBtn');
+    const holdPill = document.getElementById('holdGiveUpPill');
+    const holdFill = document.getElementById('holdFill');
+    let holdRAF = null, holdStart = 0;
+
+    document.getElementById('flightPauseIconBtn').onclick = () => {
+      state.flightStatus = 'PAUSED';
+      giveUpTriggerBtn.style.display = 'flex';
+      holdPill.classList.remove('visible');
+      holdFill.style.width = '0%';
+      updateApModeLabel();
+      pauseOverlay.classList.add('open');
+    };
+    document.getElementById('resumeFlightBtn').onclick = () => {
+      pauseOverlay.classList.remove('open');
+      state.endTime = Date.now() + state.remainingMs;
+      state.flightStatus = 'FLYING';
+    };
+    giveUpTriggerBtn.onclick = () => {
+      giveUpTriggerBtn.style.display = 'none';
+      holdPill.classList.add('visible');
+    };
+
+    function stepHold(ts) {
+      const pct = Math.min(100, ((ts - holdStart) / 1350) * 100);
+      holdFill.style.width = `${pct}%`;
+      if (pct >= 100) {
+        cancelAnimationFrame(holdRAF);
+        giveUpFlight();
+      } else {
+        holdRAF = requestAnimationFrame(stepHold);
+      }
+    }
+    holdPill.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      holdStart = performance.now();
+      holdPill.setPointerCapture(e.pointerId);
+      holdRAF = requestAnimationFrame(stepHold);
+    });
+    function cancelHold() {
+      cancelAnimationFrame(holdRAF);
+      holdFill.style.width = '0%';
+    }
+    holdPill.addEventListener('pointerup', cancelHold);
+    holdPill.addEventListener('pointercancel', cancelHold);
+
+    function giveUpFlight() {
+      clearInterval(state.timerInt);
+      SFX.setCabin(false);
+      releaseWakeLock();
+      state.flightStatus = 'IDLE';
+      pauseOverlay.classList.remove('open');
+      goToScreen('home');
+    }
+
+    async function requestWakeLockIfNeeded() {
+      if (state.awakeMode === 'Off' || !('wakeLock' in navigator)) return;
+      try { state.wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+    }
+    function releaseWakeLock() {
+      if (state.wakeLock) { try { state.wakeLock.release(); } catch (_) {} state.wakeLock = null; }
+    }
+    document.getElementById('keepAwakeBtn').onclick = () => {
+      const modes = ['Automatic', 'Always On', 'Off'];
+      state.awakeMode = modes[(modes.indexOf(state.awakeMode) + 1) % modes.length];
+      document.getElementById('awakeLabel').textContent = `${state.awakeMode} ↕`;
+      if (state.awakeMode === 'Off') releaseWakeLock();
+      else requestWakeLockIfNeeded();
+    };
+
+    function finishFlight() { try { FX.onEnd(); } catch (e) {}
+      clearInterval(state.timerInt);
+      SFX.setCabin(false);
+      SFX.chime();
+      releaseWakeLock();
+      state.flightStatus = 'IDLE';
+
+      const km = haversineKm(state.origin, state.dest);
+      const entry = {
+        id: Date.now(),
+        orig: state.origin.code,
+        dest: state.dest.code,
+        city: state.dest.city,
+        mins: state.durationMins,
+        km,
+        seat: state.seat,
+        date: new Date().toLocaleDateString([], { month: 'short', day: 'numeric' })
+      };
+      state.history.unshift(entry);
+      try { localStorage.setItem('focusflight_1to1_v2', JSON.stringify(state.history)); } catch (e) {}
+
+      openModal(`
+        <div style="text-align:center; padding: 10px 0;">
+          <div style="width:86px; height:86px; margin:0 auto 14px; border-radius:50%; border:2.5px solid var(--yellow); color:var(--yellow); display:grid; place-items:center; font-family:var(--mono); font-weight:700; transform:rotate(-8deg);">
+            LANDED<br>${entry.dest}
+          </div>
+          <h3 style="font-size:22px; margin-bottom:6px;">Arrived in ${entry.city}</h3>
+          <p style="font-size:14px; color:var(--muted); margin-bottom:20px;">
+            You completed ${formatMins(entry.mins)} of focus and flew ${entry.km.toLocaleString()} km.
+          </p>
+          <button class="white-pill-btn" onclick="closeModal(); goToScreen('home');">Done</button>
+        </div>
+      `);
+    }
+
+    // Modals
+    const modalOverlay = document.getElementById('modalOverlay');
+    const modalBody = document.getElementById('modalBody');
+    function openModal(html) { modalBody.innerHTML = html; modalOverlay.classList.add('open'); }
+    window.closeModal = () => modalOverlay.classList.remove('open');
+    modalOverlay.addEventListener('click', (e) => { if (e.target === modalOverlay) closeModal(); });
+
+    document.getElementById('openHistoryBtn').onclick = () => {
+      const rows = state.history.length === 0
+        ? `<div style="text-align:center; padding:24px; color:var(--muted);">No flights completed yet.</div>`
+        : state.history.map(h => `
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid rgba(255,255,255,0.08);">
+            <div>
+              <div style="font-weight:600; font-size:15px;">${h.orig} → ${h.dest} <span style="color:var(--muted); font-size:13px;">(${h.city})</span></div>
+              <div style="font-size:12px; color:var(--muted); margin-top:2px;">${h.date} • ${formatMins(h.mins)} • Seat ${h.seat}</div>
+            </div>
+            <div style="font-family:var(--mono); font-size:13px; color:var(--yellow);">${h.km.toLocaleString()} km</div>
+          </div>
+        `).join('');
+      openModal(`<div class="sheet-head"><h3>History</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>${rows}`);
+    };
+
+    document.getElementById('openTrendsBtn').onclick = () => {
+      const totalMins = state.history.reduce((s, x) => s + x.mins, 0);
+      const totalKm = state.history.reduce((s, x) => s + x.km, 0);
+      openModal(`
+        <div class="sheet-head"><h3>Trends</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div style="background:rgba(255,255,255,0.05); border-radius:16px; padding:14px;">
+            <div style="font-size:11px; color:var(--muted);">TOTAL FOCUS</div>
+            <div style="font-size:22px; font-weight:700; margin-top:4px;">${(totalMins / 60).toFixed(1)} hrs</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.05); border-radius:16px; padding:14px;">
+            <div style="font-size:11px; color:var(--muted);">DISTANCE FLOWN</div>
+            <div style="font-size:22px; font-weight:700; margin-top:4px;">${totalKm.toLocaleString()} km</div>
+          </div>
+        </div>
+      `);
+    };
+
+    function openHomePicker() {
+      const opts = AIRPORTS.map(a => `
+        <button onclick="setHome('${a.code}')" style="display:flex; justify-content:space-between; width:100%; padding:12px; border-radius:12px; border:1px solid ${a.code === state.origin.code ? 'var(--yellow)' : 'rgba(255,255,255,0.08)'}; background:rgba(255,255,255,0.04); color:#fff; margin-bottom:8px; cursor:pointer;">
+          <span><strong>${a.code}</strong> — ${a.city}</span>
+          <span style="color:var(--yellow);">${a.code === state.origin.code ? 'Home' : ''}</span>
+        </button>
+      `).join('');
+      openModal(`<div class="sheet-head"><h3>Departure City</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>${opts}`);
+    }
+    document.getElementById('openSettingsBtn').onclick = openHomePicker;
+    document.getElementById('homeCityBtn').onclick = openHomePicker;
+
+    window.setHome = (code) => {
+      state.origin = AIRPORTS.find(a => a.code === code) || AIRPORTS[0];
+      state.targetLon = state.origin.lon; state.targetLat = state.origin.lat;
+      updateHomeUI(); closeModal();
+    };
+
+    document.getElementById('searchAirportBtn').onclick = () => {
+      const list = AIRPORTS.filter(a => a.code !== state.origin.code).map(a => `
+        <button onclick="pickDest('${a.code}')" style="display:flex; justify-content:space-between; width:100%; padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,0.08); background:rgba(255,255,255,0.04); color:#fff; margin-bottom:8px; cursor:pointer;">
+          <span><strong style="color:var(--yellow); font-family:var(--mono);">${a.code}</strong> &nbsp;${a.city}</span>
+          <span style="color:var(--muted); font-size:13px;">${haversineKm(state.origin, a).toLocaleString()} km</span>
+        </button>
+      `).join('');
+      openModal(`<div class="sheet-head"><h3>Destinations</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>${list}`);
+    };
+    window.pickDest = (code) => { state.dest = AIRPORTS.find(a => a.code === code); renderDestCarousel(); closeModal(); };
+
+    document.getElementById('editSoundBtn').onclick = () => {
+      openModal(`
+        <div class="sheet-head"><h3>Airplane Mode</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>
+        <label style="display:flex; justify-content:space-between; align-items:center; padding:14px; background:rgba(255,255,255,0.05); border-radius:14px; margin-bottom:10px; cursor:pointer;">
+          <span>Cabin Engine White Noise</span>
+          <input type="checkbox" ${state.cabinSound ? 'checked' : ''} onchange="state.cabinSound=this.checked; updateApModeLabel();" />
+        </label>
+        <label style="display:flex; justify-content:space-between; align-items:center; padding:14px; background:rgba(255,255,255,0.05); border-radius:14px; cursor:pointer;">
+          <span>Strict Tab Distraction Guard</span>
+          <input type="checkbox" ${state.strictMode ? 'checked' : ''} onchange="state.strictMode=this.checked; updateApModeLabel();" />
+        </label>
+      `);
+    };
+
+    document.getElementById('alertInfoBtn').onclick = () => {
+      openModal(`
+        <div class="sheet-head"><h3>Flight Guide</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>
+        <p style="font-size:14px; color:var(--muted); line-height:1.55;">
+          • Drag or scroll the tick ruler to set your focus duration.<br>
+          • Tap any yellow airport pill on the map to select it.<br>
+          • Swipe across the boarding pass perforation to tear your stub.
+        </p>
+      `);
+    };
+
+    // Navigation Bindings
+    document.getElementById('welcomeStartBtn').onclick = () => goToScreen('home');
+    document.getElementById('homeStartBtn').onclick = () => goToScreen('book');
+    document.getElementById('bookBackBtn').onclick = () => goToScreen('home');
+    document.getElementById('bookFlightBtn').onclick = () => goToScreen('seat');
+    document.getElementById('seatBackBtn').onclick = () => goToScreen('book');
+    document.getElementById('passBackBtn').onclick = () => goToScreen('seat');
+
+    // Boot
+    goToScreen('welcome');
+  
+    /* ===== Aircraft, audio, announcements, flight deck, ground view ===== */
+    (function () {
+      const gid = (i) => document.getElementById(i);
+      let craft = 'airliner';
+      const CRAFT = {
+        airliner: { hello: 'Ladies and gentlemen, this is your captain speaking. Welcome aboard. We expect a smooth flight, so please sit back and relax.', mid: 'Ladies and gentlemen, we are about halfway there. The cabin crew will be around shortly.', end: 'Ladies and gentlemen, we have started our descent. Please prepare for landing.', rate: 0.92, pitch: 1,
+          deck: [['Tower', 'Clear for takeoff, runway two seven.'], ['Captain', 'Copy tower, rolling.'], ['First Officer', 'You need coffee?'], ['Captain', 'Sure, black please.'], ['Tower', 'Climb and maintain flight level three five zero.'], ['First Officer', 'I am going to use the lavatory real quick.'], ['Captain', 'Go ahead, I have the controls.']] },
+        fighter: { hello: 'This is Bravo One. Airborne. Systems green. Stay sharp.', mid: 'Bravo One, midpoint. Fuel nominal.', end: 'Bravo One, on final. Requesting landing clearance.', rate: 1.12, pitch: 0.7,
+          deck: [['Tower', 'Bravo One, cleared for takeoff.'], ['Bravo 1', 'Copy, rolling.'], ['Wingman', 'Bravo Two on your wing.'], ['Bravo 1', 'Tally. Keep it tight.'], ['Tower', 'Bravo One, radar contact.'], ['Wingman', 'Coffee when we land?'], ['Bravo 1', 'Sure thing.']] },
+        heli: { hello: 'Rotors spinning. Lifting off. Smooth air ahead.', mid: 'Halfway there. Winds are calm.', end: 'Beginning approach. Landing zone in sight.', rate: 1, pitch: 0.85,
+          deck: [['Tower', 'Helicopter one, cleared for lift off.'], ['Pilot', 'Copy, lifting.'], ['Co-pilot', 'Coffee?'], ['Pilot', 'Sure, thanks.'], ['Tower', 'Maintain low altitude, wind calm.'], ['Co-pilot', 'I am going to stretch my legs, back in a minute.'], ['Pilot', 'Copy that.']] }
+      };
+      document.querySelectorAll('.craft-btn').forEach((b) => b.onclick = () => {
+        craft = b.dataset.c;
+        document.querySelectorAll('.craft-btn').forEach((x) => x.classList.toggle('on', x === b));
+      });
+      function say(t) {
+        try { const u = new SpeechSynthesisUtterance(t); u.rate = CRAFT[craft].rate; u.pitch = CRAFT[craft].pitch; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+      }
+      function radio() {
+        SFX.boot(); const c = SFX.ctx, t = c.currentTime;
+        [0, 0.12].forEach((d) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = 1100; g.gain.setValueAtTime(0.04, t + d); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.08); o.connect(g); g.connect(c.destination); o.start(t + d); o.stop(t + d + 0.09); });
+      }
+      SFX.setCabin = function (on) {
+        this.boot();
+        (this.cabinNodes || []).forEach((n) => { try { n.stop(); } catch (e) {} });
+        this.cabinNodes = []; this.cabinSrc = null;
+        if (!on) return;
+        const c = this.ctx, len = c.sampleRate * 2, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+        let last = 0; for (let i = 0; i < len; i++) { last = (last + (Math.random() * 2 - 1) * 0.04) / 1.02; d[i] = last * 8; }
+        const src = c.createBufferSource(); src.buffer = b; src.loop = true;
+        const f = c.createBiquadFilter(), g = c.createGain();
+        f.type = craft === 'fighter' ? 'bandpass' : 'lowpass';
+        f.frequency.value = craft === 'fighter' ? 1400 : craft === 'heli' ? 260 : 420;
+        g.gain.value = 0.05;
+        src.connect(f); f.connect(g); g.connect(c.destination); src.start();
+        this.cabinNodes = [src]; this.cabinSrc = src;
+        if (craft === 'heli') { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 11; lg.gain.value = 0.045; l.connect(lg); lg.connect(g.gain); l.start(); this.cabinNodes.push(l); }
+        if (craft === 'fighter') { const o = c.createOscillator(), og = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 520; og.gain.value = 0.006; o.connect(og); og.connect(c.destination); o.start(); this.cabinNodes.push(o); }
+      };
+      // Flight deck (paywalled; unlock is a demo toggle, no real billing)
+      const sheet = gid('deckSheet'), log = gid('deckLog'), lock = gid('deckLock');
+      let unlocked = false, idx = 0, dt = null;
+      function push(w, t) { const d = document.createElement('div'); d.className = 'bub'; d.innerHTML = '<b></b><span></span>'; d.firstChild.textContent = w; d.lastChild.textContent = t; log.appendChild(d); log.scrollTop = log.scrollHeight; }
+      function nextLine() { const l = CRAFT[craft].deck[idx++ % CRAFT[craft].deck.length]; push(l[0], l[1]); if (craft !== 'airliner') radio(); }
+      function runDeck() { clearInterval(dt); if (!unlocked) return; lock.hidden = true; log.hidden = false; if (!log.children.length) nextLine(); dt = setInterval(() => { if (state.flightStatus === 'FLYING') nextLine(); }, 9000); }
+      gid('deckBtn').onclick = () => { sheet.classList.add('open'); runDeck(); };
+      gid('deckX').onclick = () => sheet.classList.remove('open');
+      gid('deckUnlock').onclick = () => { unlocked = true; runDeck(); };
+      let flags = {}, chk = null;
+      window.FX = {
+        onStart() {
+          flags = {}; idx = 0; log.innerHTML = '';
+          if (craft === 'airliner') SFX.chime(); else radio();
+          say(CRAFT[craft].hello);
+          clearInterval(chk);
+          chk = setInterval(() => {
+            if (state.flightStatus !== 'FLYING') return;
+            const left = state.remainingMs / state.totalMs;
+            if (left <= 0.5 && !flags.mid) { flags.mid = 1; say(CRAFT[craft].mid); }
+            if (left <= 0.08 && !flags.end) { flags.end = 1; say(CRAFT[craft].end); }
+          }, 1000);
+          if (unlocked) runDeck();
+        },
+        onEnd() { clearInterval(chk); clearInterval(dt); say('Welcome to your destination. Thank you for flying with us.'); }
+      };
+
+      // Ground view for follow mode (simulated map, tilted perspective)
+      const S = 2048, tex = document.createElement('canvas'); tex.width = tex.height = S;
+      const g = tex.getContext('2d');
+      function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+      const R = rng(11);
+      const wrap = (f) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) f(dx, dy); };
+      function blob(cx, cy, pts, dx, dy, k) { g.beginPath(); const n = pts.length; for (let i = 0; i <= n; i++) { const a = pts[i % n], b = pts[(i + 1) % n], mx = cx + dx + (a[0] + b[0]) / 2 * k, my = cy + dy + (a[1] + b[1]) / 2 * k; i ? g.quadraticCurveTo(cx + dx + a[0] * k, cy + dy + a[1] * k, mx, my) : g.moveTo(mx, my); } g.closePath(); }
+      g.fillStyle = '#121315'; g.fillRect(0, 0, S, S);
+      for (let i = 0; i < 48; i++) { const cx = R() * S, cy = R() * S, r = 90 + R() * 260, pts = []; for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283, rr = r * (.65 + .5 * R()); pts.push([Math.cos(a) * rr, Math.sin(a) * rr * .8]); }
+        wrap((dx, dy) => { blob(cx, cy, pts, dx, dy, 1); g.fillStyle = 'rgba(44,45,49,.6)'; g.fill(); blob(cx, cy, pts, dx, dy, .55); g.fillStyle = 'rgba(60,62,67,.4)'; g.fill(); }); }
+      g.lineCap = g.lineJoin = 'round';
+      for (let i = 0; i < 70; i++) { let x = R() * S, y = R() * S, a = R() * 6.28; const hw = i < 14, pts = [[x, y]]; for (let k = 0; k < 26; k++) { a += (R() - .5) * (hw ? .35 : .9); x += Math.cos(a) * (hw ? 60 : 36); y += Math.sin(a) * (hw ? 60 : 36); pts.push([x, y]); }
+        wrap((dx, dy) => { g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(p[0] + dx, p[1] + dy) : g.moveTo(p[0] + dx, p[1] + dy)); g.strokeStyle = hw ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.09)'; g.lineWidth = hw ? 2.6 : 1.4; g.stroke(); }); }
+      const TOWNS = ['Manaus', 'Cacoal', 'Borba', 'Porto Velho', 'Cobija', 'Lábrea', 'Humaitá', 'Autazes', 'Itacoatiara'].map((n) => ({ n, x: 200 + R() * 1650, y: 200 + R() * 1650, s: .7 + R() * .8 }));
+      TOWNS.forEach((t) => wrap((dx, dy) => { const x = t.x + dx, y = t.y + dy, gr = g.createRadialGradient(x, y, 0, x, y, 34 * t.s); gr.addColorStop(0, 'rgba(255,214,130,.55)'); gr.addColorStop(1, 'rgba(255,214,130,0)'); g.fillStyle = gr; g.fillRect(x - 60, y - 60, 120, 120); for (let k = 0; k < 26; k++) { g.fillStyle = 'rgba(255,226,160,' + (.3 + R() * .5) + ')'; g.fillRect(x + (R() - .5) * 44 * t.s, y + (R() - .5) * 44 * t.s, 1.6, 1.6); } }));
+      for (let i = 0; i < 140; i++) { g.fillStyle = 'rgba(255,214,130,.3)'; g.fillRect(R() * S, R() * S, 2, 2); }
+
+      const mk = (pts) => { const p = new Path2D(); pts.forEach((q, i) => i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])); p.closePath(); return p; };
+      const PL = mk([[0,-14],[3.5,-3],[14,3],[14,6.5],[3.5,3.5],[3.5,10],[7.5,13.5],[7.5,15.5],[0,13],[-7.5,15.5],[-7.5,13.5],[-3.5,10],[-3.5,3.5],[-14,6.5],[-14,3],[-3.5,-3]]);
+      const JT = mk([[0,-16],[3,-6],[13,10],[13,13],[3,10],[2,14],[0,12],[-2,14],[-3,10],[-13,13],[-13,10],[-3,-6]]);
+      const mapCv = gid('mapCanvas'), gc = document.createElement('canvas'), x = gc.getContext('2d');
+      gc.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;opacity:0;transition:opacity .6s ease';
+      mapCv.insertAdjacentElement('afterend', gc);
+      const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+      const clouds = Array.from({ length: 8 }, () => ({ x: R() * 2 - 1, t: .2 + R() * .9, s: R() }));
+      let W = 0, H = 0, dpr = 1, camY = 0, tm = 0, last = performance.now();
+      const vg = (y1, y2, a, b) => { const q = x.createLinearGradient(0, y1, 0, y2); q.addColorStop(0, a); q.addColorStop(1, b); return q; };
+      function loop(now) {
+        const dt2 = Math.min(.05, (now - last) / 1000); last = now;
+        const on = state.screen === 'flight' && state.camMode === 'follow';
+        gc.style.opacity = on ? 1 : 0;
+        if (on) {
+          const w = gc.clientWidth, h = gc.clientHeight, d = Math.min(devicePixelRatio || 1, 2);
+          if (w !== W || h !== H || d !== dpr) { W = w; H = h; dpr = d; gc.width = W * d; gc.height = H * d; x.setTransform(d, 0, 0, d, 0, 0); }
+          const fly = state.flightStatus === 'FLYING', dtt = fly ? dt2 : 0;
+          tm += dtt; camY = (camY + (calm ? 30 : 95) * dtt) % S;
+          const sway = calm ? 0 : Math.sin(tm * .25) * 28, y0 = H * .3, hy = y0 + .16 * (H - y0), cx = S / 2 + sway;
+          x.fillStyle = '#0d0e10'; x.fillRect(0, 0, W, H);
+          for (let y = Math.ceil(hy); y < H; y += 2) { const t = (y + 1 - y0) / (H - y0), hw = 150 / t; x.drawImage(tex, cx - hw, Math.floor(camY + 120 / t) % S, hw * 2, 1, 0, y, W, 2); }
+          x.fillStyle = vg(hy - H * .04, hy + H * .26, 'rgba(13,14,16,1)', 'rgba(13,14,16,0)'); x.fillRect(0, hy - H * .04, W, H * .3);
+          x.fillStyle = vg(hy - H * .22, hy, 'rgba(13,14,16,0)', 'rgba(120,135,150,.10)'); x.fillRect(0, hy - H * .22, W, H * .22);
+          if (state.showLabels) { x.textAlign = 'center'; TOWNS.forEach((tw) => { const off = (((tw.y - camY) % S) + S) % S, t = 120 / off; if (t < .22 || t > 1.02) return; const yy = y0 + t * (H - y0), xx = W / 2 + (tw.x - cx) * t / 150 * (W / 2); if (xx < 30 || xx > W - 30) return; const a = Math.min(1, (t - .22) * 3.5) * Math.min(1, (1.02 - t) * 8); x.font = '600 ' + (10 + t * 4) + 'px -apple-system,sans-serif'; x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,' + .6 * a + ')'; x.fillStyle = 'rgba(235,235,245,' + .78 * a + ')'; x.strokeText(tw.n, xx, yy - 9 * t - 4); x.fillText(tw.n, xx, yy - 9 * t - 4); }); }
+          clouds.forEach((c) => { c.t += dtt * .16; if (c.t > 1.3) { c.t = .2; c.x = R() * 2 - 1; } const t = c.t, y = y0 + t * (H - y0), px = W / 2 + c.x * t * W * .9, rx = (70 + c.s * 60) * t * 1.7, a = Math.min(1, (t - .2) * 4) * (.06 + c.s * .05); x.save(); x.translate(px, y); x.scale(1, .3); const gr = x.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, 'rgba(255,255,255,' + a + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.beginPath(); x.arc(0, 0, rx, 0, 6.283); x.fill(); x.restore(); });
+          x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 12; x.shadowOffsetX = 16; x.shadowOffsetY = 38;
+          x.translate(W / 2, H * .70); x.rotate(calm ? 0 : Math.cos(tm * .25) * .07); x.fillStyle = '#fff';
+          if (craft === 'heli') { x.scale(1.6, 1.6); x.beginPath(); x.ellipse(0, 0, 7, 12, 0, 0, 6.283); x.fill(); x.fillRect(-1.5, 10, 3, 16); x.shadowColor = 'transparent'; x.strokeStyle = 'rgba(255,255,255,.6)'; x.lineWidth = 2; x.rotate(tm * 18); x.beginPath(); x.moveTo(-30, 0); x.lineTo(30, 0); x.moveTo(0, -30); x.lineTo(0, 30); x.stroke(); }
+          else { x.scale(1.75, 1.75); x.fill(craft === 'fighter' ? JT : PL); }
+          x.restore();
+          x.fillStyle = vg(H - 190, H, 'rgba(0,0,0,0)', 'rgba(0,0,0,.85)'); x.fillRect(0, H - 190, W, 190);
+          x.fillStyle = vg(0, 120, 'rgba(0,0,0,.55)', 'rgba(0,0,0,0)'); x.fillRect(0, 0, W, 120);
+        }
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  
+    /* ===== Reach ring, idle spin, globe momentum ===== */
+    (function () {
+      const cv = document.getElementById('mapCanvas'), rc = document.createElement('canvas'), x = rc.getContext('2d');
+      rc.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none';
+      cv.insertAdjacentElement('afterend', rc);
+      const D = Math.PI / 180;
+      let rKm = 0, lastTouch = 0, vL = 0, vB = 0, down = false, drawn = false;
+      function dest(lon, lat, b, km) { const d = km / 6371, l1 = lat * D, o1 = lon * D, l2 = Math.asin(Math.sin(l1) * Math.cos(d) + Math.cos(l1) * Math.sin(d) * Math.cos(b)), o2 = o1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(l1), Math.cos(d) - Math.sin(l1) * Math.sin(l2)); return [o2 / D, l2 / D]; }
+      cv.addEventListener('pointerdown', () => { down = true; lastTouch = performance.now(); vL = vB = 0; });
+      window.addEventListener('pointermove', (e) => { if (!down) return; const sens = 57.3 / (Math.min(cv.clientWidth, cv.clientHeight) * 0.54 * state.zoom); vL = -e.movementX * sens; vB = e.movementY * sens; });
+      window.addEventListener('pointerup', () => { if (!down) return; down = false; lastTouch = performance.now(); if (state.screen === 'welcome' || state.screen === 'home') { state.targetLon = state.camLon + vL * 16; state.targetLat = Math.max(-60, Math.min(60, state.camLat + vB * 16)); } });
+      cv.addEventListener('wheel', (e) => { if (state.screen === 'welcome' || state.screen === 'home') { e.preventDefault(); state.targetZoom = Math.max(0.8, Math.min(3, state.targetZoom * (e.deltaY > 0 ? 0.92 : 1.08))); } }, { passive: false });
+      function loop(now) {
+        const sc = state.screen;
+        if ((sc === 'welcome' || sc === 'home') && !down && !state.draggingGlobe && now - lastTouch > 2500) state.targetLon += 0.07;
+        if (sc !== 'book') { if (drawn) { x.clearRect(0, 0, rc.width, rc.height); drawn = false; } requestAnimationFrame(loop); return; }
+        const w = rc.clientWidth, h = rc.clientHeight, d = Math.min(devicePixelRatio || 1, 2);
+        if (rc.width !== Math.round(w * d)) { rc.width = Math.round(w * d); rc.height = Math.round(h * d); }
+        x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h); drawn = true;
+        const R = Math.min(w, h) * 0.54 * state.zoom, cx = w / 2, cy = h * 0.41, o = state.origin;
+        rKm += (state.durationMins * 12.8 - rKm) * 0.12;
+        const pts = []; for (let i = 0; i <= 90; i++) { const q = dest(o.lon, o.lat, i / 90 * 6.283, rKm); pts.push(project(q[0], q[1], R, cx, cy)); }
+        const all = pts.every((p) => p.z > 0);
+        x.beginPath(); let pen = false; pts.forEach((p) => { if (p.z > 0) { pen ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y); pen = true; } else pen = false; });
+        if (all) { x.closePath(); x.fillStyle = 'rgba(245,208,0,.07)'; x.fill(); }
+        x.lineWidth = 2; x.strokeStyle = 'rgba(245,208,0,.8)'; x.shadowColor = 'rgba(245,208,0,.6)'; x.shadowBlur = 12; x.stroke(); x.shadowBlur = 0;
+        AIRPORTS.forEach((a) => { if (a.code === o.code) return; const p = project(a.lon, a.lat, R, cx, cy); if (p.z <= 0) return; const inside = haversineKm(o, a) <= rKm; x.beginPath(); x.arc(p.x, p.y, inside ? 3.4 : 1.8, 0, 6.283); x.fillStyle = inside ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.2)'; x.fill(); if (state.dest && a.code === state.dest.code) { x.beginPath(); x.arc(p.x, p.y, 8, 0, 6.283); x.strokeStyle = '#f5d000'; x.lineWidth = 2; x.stroke(); } });
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
