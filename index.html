@@ -500,7 +500,7 @@
       position: absolute;
       left: 16px;
       right: 16px;
-      bottom: max(22px, env(safe-area-inset-bottom));
+      bottom: max(40px, env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -581,7 +581,8 @@
     .ticket-stub::before { left: -9px; }
     .ticket-stub::after { right: -9px; }
     .ticket-stub.ripped {
-      transform: translateY(24px) rotate(-6deg);
+      transform: translateY(28px) rotate(-3deg);
+      margin-bottom: 40px;
       border-radius: 18px;
       border-top: 1px solid rgba(255, 255, 255, 0.16);
       box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72);
@@ -815,7 +816,12 @@
   
     /* --- Front page backdrops --- */
     #welcomeScreen::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(7,7,9,.6),rgba(7,7,9,.2) 45%,rgba(7,7,9,.88));backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
-    #homeScreen::before{content:"";position:absolute;left:0;right:0;bottom:0;height:58%;z-index:-1;background:linear-gradient(to top,rgba(7,7,9,.94) 50%,rgba(7,7,9,0));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);-webkit-mask-image:linear-gradient(to top,#000 62%,transparent);mask-image:linear-gradient(to top,#000 62%,transparent)}
+    #homeScreen::before{content:"";position:absolute;left:0;right:0;bottom:0;height:42%;z-index:-1;background:linear-gradient(to top,rgba(7,7,9,.5),rgba(7,7,9,0))}
+  
+    .apin{padding:3px 9px;border-radius:12px;background:#0e0f12;border:2px solid #f5d000;color:#f5d000;font:700 11px -apple-system,sans-serif;cursor:pointer;pointer-events:auto;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+    .apin.sel{background:#f5d000;color:#111;transform:scale(1.18)}
+    .apin.org{background:#fff;color:#111;border-color:#fff}
+      #homeScreen .menu-card{background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04));backdrop-filter:blur(26px) saturate(180%) brightness(1.05);-webkit-backdrop-filter:blur(26px) saturate(180%) brightness(1.05);box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 0 0 1px rgba(255,255,255,.12),0 14px 34px rgba(0,0,0,.4);border:0}
   </style>
 </head>
 <body>
@@ -850,7 +856,7 @@
     <section class="screen" id="homeScreen">
       <div class="home-header">
         <div class="greeting-text" id="greetingLabel">Good night!</div>
-        <button class="home-city-btn" id="homeCityBtn" title="Change Departure City">Labrea</button>
+        <button class="home-city-btn" id="homeCityBtn" title="Change Departure City">Manila</button>
       </div>
 
       <div class="home-bottom-stack">
@@ -866,7 +872,7 @@
           </button>
           <button class="menu-row" id="openSettingsBtn">
             <span>Settings</span>
-            <span class="sub" id="settingsHomeSub">LBR</span>
+            <span class="sub" id="settingsHomeSub">MNL</span>
           </button>
         </div>
       </div>
@@ -957,14 +963,14 @@
             </svg>
 
             <div class="ticket-codes-row">
-              <div class="ticket-iata" id="passOrigCode">LBR</div>
+              <div class="ticket-iata" id="passOrigCode">MNL</div>
               <div style="color: var(--muted); font-size: 16px;">✈</div>
-              <div class="ticket-iata" style="text-align: right;" id="passDestCode">VRA</div>
+              <div class="ticket-iata" style="text-align: right;" id="passDestCode">CEB</div>
             </div>
             <div class="ticket-cities-row">
-              <div id="passOrigCity">Labrea</div>
+              <div id="passOrigCity">Manila</div>
               <div id="passDurText" style="text-align: center;">1h 0m</div>
-              <div id="passDestCity" style="text-align: right;">Varadero</div>
+              <div id="passDestCity" style="text-align: right;">Cebu</div>
             </div>
             <div class="ticket-meta-row">
               <div>
@@ -1121,41 +1127,44 @@
     }
 
     const AIRPORTS = [
-      { code: 'LBR', city: 'Labrea', lon: -64.79, lat: -7.26 },
-      { code: 'OAL', city: 'Cacoal', lon: -61.38, lat: -11.49 },
-      { code: 'CIJ', city: 'Cobija', lon: -68.78, lat: -11.04 },
-      { code: 'RBB', city: 'Borba', lon: -59.59, lat: -4.39 },
-      { code: 'PVH', city: 'Porto Velho', lon: -63.90, lat: -8.71 },
-      { code: 'MAO', city: 'Manaus', lon: -60.05, lat: -3.04 },
-      { code: 'VRA', city: 'Varadero', lon: -81.15, lat: 23.03 },
-      { code: 'BOG', city: 'Bogotá', lon: -74.15, lat: 4.70 },
-      { code: 'LIM', city: 'Lima', lon: -77.11, lat: -12.02 },
-      { code: 'GRU', city: 'São Paulo', lon: -46.47, lat: -23.43 },
-      { code: 'SFO', city: 'San Francisco', lon: -122.37, lat: 37.62 },
-      { code: 'LAX', city: 'Los Angeles', lon: -118.41, lat: 33.94 },
-      { code: 'SAN', city: 'San Diego', lon: -117.19, lat: 32.73 },
-      { code: 'LAS', city: 'Las Vegas', lon: -115.15, lat: 36.08 },
-      { code: 'SEA', city: 'Seattle', lon: -122.31, lat: 47.45 },
-      { code: 'DEN', city: 'Denver', lon: -104.67, lat: 39.86 },
-      { code: 'DFW', city: 'Dallas', lon: -97.04, lat: 32.90 },
-      { code: 'IAH', city: 'Houston', lon: -95.34, lat: 29.99 },
-      { code: 'ORD', city: 'Chicago', lon: -87.90, lat: 41.97 },
-      { code: 'YYZ', city: 'Toronto', lon: -79.63, lat: 43.68 },
-      { code: 'JFK', city: 'New York', lon: -73.78, lat: 40.64 },
-      { code: 'IAD', city: 'Washington', lon: -77.45, lat: 38.95 },
-      { code: 'MIA', city: 'Miami', lon: -80.29, lat: 25.79 },
-      { code: 'MEX', city: 'Mexico City', lon: -99.07, lat: 19.44 },
-      { code: 'LHR', city: 'London', lon: -0.45, lat: 51.47 },
-      { code: 'CDG', city: 'Paris', lon: 2.55, lat: 49.01 },
-      { code: 'AMS', city: 'Amsterdam', lon: 4.76, lat: 52.31 },
-      { code: 'FRA', city: 'Frankfurt', lon: 8.56, lat: 50.03 },
-      { code: 'MAD', city: 'Madrid', lon: -3.57, lat: 40.49 },
-      { code: 'FCO', city: 'Rome', lon: 12.24, lat: 41.80 },
-      { code: 'DXB', city: 'Dubai', lon: 55.36, lat: 25.25 },
+      { code: 'MNL', city: 'Manila', lon: 121.02, lat: 14.51 },
+      { code: 'CRK', city: 'Clark', lon: 120.56, lat: 15.19 },
+      { code: 'LAO', city: 'Laoag', lon: 120.53, lat: 18.18 },
+      { code: 'LGP', city: 'Legazpi', lon: 123.73, lat: 13.11 },
+      { code: 'KLO', city: 'Kalibo', lon: 122.38, lat: 11.68 },
+      { code: 'ILO', city: 'Iloilo', lon: 122.49, lat: 10.83 },
+      { code: 'BCD', city: 'Bacolod', lon: 122.93, lat: 10.78 },
+      { code: 'CEB', city: 'Cebu', lon: 123.98, lat: 10.31 },
+      { code: 'TAC', city: 'Tacloban', lon: 125.03, lat: 11.23 },
+      { code: 'PPS', city: 'Puerto Princesa', lon: 118.76, lat: 9.74 },
+      { code: 'CGY', city: 'Cagayan de Oro', lon: 124.61, lat: 8.41 },
+      { code: 'ZAM', city: 'Zamboanga', lon: 122.06, lat: 6.92 },
+      { code: 'DVO', city: 'Davao', lon: 125.65, lat: 7.13 },
+      { code: 'HKG', city: 'Hong Kong', lon: 113.92, lat: 22.31 },
+      { code: 'MFM', city: 'Macau', lon: 113.59, lat: 22.15 },
+      { code: 'TPE', city: 'Taipei', lon: 121.23, lat: 25.08 },
+      { code: 'OKA', city: 'Okinawa', lon: 127.65, lat: 26.2 },
+      { code: 'SGN', city: 'Ho Chi Minh City', lon: 106.66, lat: 10.82 },
+      { code: 'HAN', city: 'Hanoi', lon: 105.81, lat: 21.22 },
+      { code: 'BKK', city: 'Bangkok', lon: 100.75, lat: 13.69 },
       { code: 'SIN', city: 'Singapore', lon: 103.99, lat: 1.36 },
-      { code: 'HND', city: 'Tokyo', lon: 139.78, lat: 35.55 },
-      { code: 'ICN', city: 'Seoul', lon: 126.44, lat: 37.46 },
-      { code: 'SYD', city: 'Sydney', lon: 151.18, lat: -33.95 }
+      { code: 'KUL', city: 'Kuala Lumpur', lon: 101.71, lat: 2.75 },
+      { code: 'ICN', city: 'Seoul Incheon', lon: 126.44, lat: 37.46 },
+      { code: 'GMP', city: 'Seoul Gimpo', lon: 126.79, lat: 37.56 },
+      { code: 'PUS', city: 'Busan', lon: 128.94, lat: 35.18 },
+      { code: 'CJU', city: 'Jeju', lon: 126.49, lat: 33.51 },
+      { code: 'HND', city: 'Tokyo Haneda', lon: 139.78, lat: 35.55 },
+      { code: 'NRT', city: 'Tokyo Narita', lon: 140.39, lat: 35.77 },
+      { code: 'KIX', city: 'Osaka', lon: 135.24, lat: 34.43 },
+      { code: 'NGO', city: 'Nagoya', lon: 136.81, lat: 34.86 },
+      { code: 'FUK', city: 'Fukuoka', lon: 130.45, lat: 33.59 },
+      { code: 'CTS', city: 'Sapporo', lon: 141.69, lat: 42.78 },
+      { code: 'PVG', city: 'Shanghai', lon: 121.8, lat: 31.14 },
+      { code: 'PEK', city: 'Beijing', lon: 116.6, lat: 40.08 },
+      { code: 'GUM', city: 'Guam', lon: 144.8, lat: 13.48 },
+      { code: 'SYD', city: 'Sydney', lon: 151.18, lat: -33.95 },
+      { code: 'DXB', city: 'Dubai', lon: 55.36, lat: 25.25 },
+      { code: 'LAX', city: 'Los Angeles', lon: -118.41, lat: 33.94 }
     ];
 
     const LANDMASSES = [
@@ -1196,8 +1205,8 @@
 
     const state = {
       screen: 'welcome',
-      origin: AIRPORTS.find(a => a.code === 'LBR'),
-      dest: AIRPORTS.find(a => a.code === 'VRA'),
+      origin: AIRPORTS.find(a => a.code === 'MNL'),
+      dest: AIRPORTS.find(a => a.code === 'CEB'),
       durationMins: 60,
       seat: '02C',
       ripped: false,
@@ -1216,9 +1225,9 @@
       endTime: 0,
       timerInt: null,
       history: (() => { try { return JSON.parse(localStorage.getItem('focusflight_1to1_v2') || '[]'); } catch (e) { return []; } })(),
-      camLon: -85,
+      camLon: 125,
       camLat: 26,
-      targetLon: -85,
+      targetLon: 125,
       targetLat: 26,
       zoom: 0.98,
       targetZoom: 0.98,
@@ -1259,14 +1268,12 @@
     }
 
     function getCandidateDestinations() {
-      return AIRPORTS
+      const all = AIRPORTS
         .filter(a => a.code !== state.origin.code)
-        .map(a => {
-          const km = haversineKm(state.origin, a);
-          const estMins = Math.max(10, Math.round(km / 12.8));
-          return { ap: a, km, estMins };
-        })
-        .sort((a, b) => Math.abs(a.estMins - state.durationMins) - Math.abs(b.estMins - state.durationMins));
+        .map(a => { const km = haversineKm(state.origin, a); return { ap: a, km, estMins: Math.max(10, Math.round(km / 12.8)) }; })
+        .sort((a, b) => a.estMins - b.estMins);
+      const reached = all.filter(c => c.estMins <= state.durationMins);
+      return reached.length ? reached : all.slice(0, 1);
     }
 
     const SFX = {
@@ -1795,7 +1802,7 @@
       state.windowMode = false;
 
       if (name === 'welcome') {
-        state.targetLon = -85; state.targetLat = 26; state.targetZoom = 0.98;
+        state.targetLon = 125; state.targetLat = 26; state.targetZoom = 0.98;
       } else if (name === 'home') {
         state.targetLon = state.origin.lon; state.targetLat = state.origin.lat; state.targetZoom = 1.0;
         updateHomeUI();
@@ -1878,7 +1885,7 @@
       state.durationMins = clamped;
       positionRuler(state.durationMins);
       const cands = getCandidateDestinations();
-      state.dest = cands[0].ap;
+      state.dest = cands[cands.length - 1].ap;
       renderDestCarousel();
     }
 
@@ -1906,18 +1913,20 @@
     function renderDestCarousel() {
       const car = document.getElementById('destCarousel');
       car.innerHTML = '';
-      getCandidateDestinations().slice(0, 6).forEach(({ ap }) => {
+      getCandidateDestinations().forEach(({ ap, estMins }) => {
         const isSel = ap.code === state.dest.code;
         const card = document.createElement('button');
         card.className = `dest-card ${isSel ? 'selected' : ''}`;
         card.innerHTML = `
           <div class="iata-tag">✈ ${ap.code}</div>
           <div class="dest-card-city">${ap.city}</div>
-          <div class="dest-card-dur">${formatMins(state.durationMins)}</div>
+          <div class="dest-card-dur">${formatMins(estMins)}</div>
         `;
         card.onclick = () => { state.dest = ap; renderDestCarousel(); };
         car.appendChild(card);
       });
+      const sel = car.querySelector('.selected');
+      if (sel) car.scrollLeft = sel.offsetLeft - car.clientWidth / 2 + sel.clientWidth / 2;
     }
 
     // 22-Row Cabin Seat Map
@@ -2033,8 +2042,8 @@
       const pct = dx / maxW;
       ripKnob.style.left = `${24 + dx}px`;
       stubEl.style.transition = 'none';
-      stubEl.style.transform = `translateY(${pct * 16}px) rotate(${-pct * 4.5}deg)`;
-      if (pct >= 0.6) {
+      stubEl.style.transform = `translateY(${pct * 28}px) rotate(${-pct * 3}deg)`;
+      if (pct >= 0.97) {
         ripping = false;
         stubEl.style.transition = '';
         completeRip();
@@ -2424,7 +2433,7 @@
       g.lineCap = g.lineJoin = 'round';
       for (let i = 0; i < 70; i++) { let x = R() * S, y = R() * S, a = R() * 6.28; const hw = i < 14, pts = [[x, y]]; for (let k = 0; k < 26; k++) { a += (R() - .5) * (hw ? .35 : .9); x += Math.cos(a) * (hw ? 60 : 36); y += Math.sin(a) * (hw ? 60 : 36); pts.push([x, y]); }
         wrap((dx, dy) => { g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(p[0] + dx, p[1] + dy) : g.moveTo(p[0] + dx, p[1] + dy)); g.strokeStyle = hw ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.09)'; g.lineWidth = hw ? 2.6 : 1.4; g.stroke(); }); }
-      const TOWNS = ['Manaus', 'Cacoal', 'Borba', 'Porto Velho', 'Cobija', 'Lábrea', 'Humaitá', 'Autazes', 'Itacoatiara'].map((n) => ({ n, x: 200 + R() * 1650, y: 200 + R() * 1650, s: .7 + R() * .8 }));
+      const TOWNS = ['Tarlac', 'Angeles', 'Baguio', 'Lucena', 'Batangas', 'Santa Rosa', 'Cabanatuan', 'San Pablo', 'Olongapo'].map((n) => ({ n, x: 200 + R() * 1650, y: 200 + R() * 1650, s: .7 + R() * .8 }));
       TOWNS.forEach((t) => wrap((dx, dy) => { const x = t.x + dx, y = t.y + dy, gr = g.createRadialGradient(x, y, 0, x, y, 34 * t.s); gr.addColorStop(0, 'rgba(255,214,130,.55)'); gr.addColorStop(1, 'rgba(255,214,130,0)'); g.fillStyle = gr; g.fillRect(x - 60, y - 60, 120, 120); for (let k = 0; k < 26; k++) { g.fillStyle = 'rgba(255,226,160,' + (.3 + R() * .5) + ')'; g.fillRect(x + (R() - .5) * 44 * t.s, y + (R() - .5) * 44 * t.s, 1.6, 1.6); } }));
       for (let i = 0; i < 140; i++) { g.fillStyle = 'rgba(255,214,130,.3)'; g.fillRect(R() * S, R() * S, 2, 2); }
 
@@ -2504,11 +2513,12 @@
       // Paste your public Mapbox token (starts with pk.) between the quotes, or open the page with ?mbtoken=pk....
       const MAPBOX_TOKEN = '' || new URLSearchParams(location.search).get('mbtoken') || '';
       const useMB = !!MAPBOX_TOKEN;
-      const B = useMB ? 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl' : 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl';
+      const B = useMB ? 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl' : 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl';
       const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = B + '.css';
       const sc = document.createElement('script'); sc.src = B + '.js';
       sc.onload = () => { try { build(); } catch (e) { console.warn('Map failed', e); } };
       document.head.append(css, sc);
+      const mc0 = document.getElementById('mapCanvas'); mc0.style.transition = 'opacity .5s'; mc0.style.opacity = '0'; setTimeout(() => { if (!window.__M) mc0.style.opacity = '1'; }, 6000);
       const st = document.createElement('style');
       st.textContent = '.maplibregl-ctrl-bottom-left,.mapboxgl-ctrl-bottom-left{bottom:112px!important;left:10px!important}.maplibregl-ctrl-attrib,.mapboxgl-ctrl-attrib{background:rgba(0,0,0,.35)!important;color:#9a9aa0!important;border-radius:10px}.maplibregl-ctrl-attrib a,.mapboxgl-ctrl-attrib a{color:#b5b5bb!important}';
       document.head.appendChild(st);
@@ -2523,7 +2533,7 @@
         const el = document.createElement('div'); el.style.cssText = 'position:absolute;inset:0;z-index:7;opacity:0;transition:opacity .6s;pointer-events:none;background:#0d0e10';
         const scrim = document.createElement('div'); scrim.style.cssText = 'position:absolute;inset:0;z-index:8;opacity:0;transition:opacity .6s;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.5),rgba(0,0,0,0) 22%,rgba(0,0,0,0) 70%,rgba(0,0,0,.85))';
         holder.insertAdjacentElement('afterend', el); el.insertAdjacentElement('afterend', scrim);
-        const map = new GL.Map({ container: el, style: useMB ? 'mapbox://styles/mapbox/dark-v11' : 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json', ...(useMB ? { projection: 'mercator' } : {}), center: [state.origin.lon, state.origin.lat], zoom: 4, interactive: false, attributionControl: false, fadeDuration: 0 });
+        const map = new GL.Map({ container: el, style: useMB ? 'mapbox://styles/mapbox/dark-v11' : 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json', ...(useMB ? { projection: 'mercator' } : {}), center: [state.origin.lon, state.origin.lat], zoom: 4, interactive: true, attributionControl: false, fadeDuration: 0 });
         map.addControl(new GL.AttributionControl({ compact: true }), 'bottom-left');
         const mO = new GL.Marker({ element: badge(45) }), mD = new GL.Marker({ element: badge(135) });
         const pe = document.createElement('div'); pe.innerHTML = svg('#fff', 0); pe.style.filter = 'drop-shadow(0 6px 6px rgba(0,0,0,.6))'; pe.firstChild.setAttribute('width', 34); pe.firstChild.setAttribute('height', 34);
@@ -2531,17 +2541,19 @@
         const line = (coords) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords } });
         let ready = false, sig = '', lastMode = null, lastLabels = null, lastCam = 0, lastDone = 0, pts = [];
         map.on('load', () => {
+          ['dragPan', 'dragRotate', 'scrollZoom', 'boxZoom', 'doubleClickZoom', 'touchZoomRotate', 'touchPitch', 'keyboard'].forEach((k) => { try { map[k].disable(); } catch (e) {} });
           map.addSource('all', { type: 'geojson', data: line([]) }); map.addSource('done', { type: 'geojson', data: line([]) });
           map.addLayer({ id: 'all', type: 'line', source: 'all', paint: { 'line-color': '#f5d000', 'line-opacity': .6, 'line-width': 2, 'line-dasharray': [2, 2] } });
           map.addLayer({ id: 'done', type: 'line', source: 'done', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 3.5 } });
           [mO, mD, mP].forEach((m) => m.setLngLat([state.origin.lon, state.origin.lat]).addTo(map));
-          ready = true; window.__realMapOn = true;
+          ready = true; window.__realMapOn = true; window.__M = { map, el, GL, useMB, mk: [mO.getElement(), mD.getElement(), mP.getElement()] };
         });
         map.on('error', (e) => { if (!ready) { window.__realMapOn = false; } });
         function tick(now) {
           const on = ready && state.screen === 'flight';
-          el.style.opacity = on ? 1 : 0; scrim.style.opacity = on ? 1 : 0;
-          if (!on) { lastMode = null; requestAnimationFrame(tick); return; }
+          scrim.style.opacity = on ? 1 : 0;
+          if (!on) { lastMode = null; if (ready && window.__mapTick) window.__mapTick(now); requestAnimationFrame(tick); return; }
+          el.style.opacity = 1; el.style.filter = 'none'; el.style.pointerEvents = 'none'; window.__M.mk.forEach((e) => { e.style.display = ''; });
           const o = state.origin, d = state.dest, sg = o.code + d.code;
           if (sg !== sig) { sig = sg; pts = []; for (let i = 0; i <= 100; i++) { const q = slerpLonLat(o, d, i / 100); pts.push([q.lon, q.lat]); } map.getSource('all').setData(line(pts)); mO.setLngLat([o.lon, o.lat]); mD.setLngLat([d.lon, d.lat]); lastMode = null; }
           const prog = Math.min(1, Math.max(0, 1 - state.remainingMs / state.totalMs)), pos = slerpLonLat(o, d, prog);
@@ -2561,6 +2573,85 @@
         }
         requestAnimationFrame(tick);
       }
+    })();
+  
+    /* ===== Real map on every screen (globe on welcome/home, reach ring on booking) + accurate dotted ticket map ===== */
+    (function () {
+      const D = Math.PI / 180;
+      let cur = null, built = false, mk = {}, ring = 0, lastFitR = 0, lastRing = 0, lastUser = 0, animUntil = 0;
+      const dest = (lon, lat, b, km) => { const d = km / 6371, l1 = lat * D, o1 = lon * D, l2 = Math.asin(Math.sin(l1) * Math.cos(d) + Math.cos(l1) * Math.sin(d) * Math.cos(b)), o2 = o1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(l1), Math.cos(d) - Math.sin(l1) * Math.sin(l2)); return [o2 / D, l2 / D]; };
+      const EMPTY = { type: 'FeatureCollection', features: [] };
+      function setup(M) {
+        const { map, GL } = M; built = true;
+        if (!M.useMB) { try { map.getStyle().layers.forEach((l) => { try { if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#1b1c1f'); else if (l.type === 'fill' && /water/.test(l.id)) map.setPaintProperty(l.id, 'fill-color', '#08080a'); else if (l.type === 'line' && /boundary|admin|country/.test(l.id)) map.setPaintProperty(l.id, 'line-color', '#3b3c41'); } catch (e) {} }); } catch (e) {} }
+        map.addSource('ring', { type: 'geojson', data: EMPTY });
+        map.addLayer({ id: 'ring-fill', type: 'fill', source: 'ring', paint: { 'fill-color': '#f5d000', 'fill-opacity': 0.07 } });
+        map.addLayer({ id: 'ring-line', type: 'line', source: 'ring', paint: { 'line-color': '#f5d000', 'line-width': 2, 'line-opacity': 0.85 } });
+        const arcs = ['ICN', 'HND', 'SIN', 'HKG', 'TPE', 'BKK', 'SYD', 'DXB', 'LAX', 'CEB', 'KIX', 'GUM'].map((c) => AIRPORTS.find((a) => a.code === c)).filter(Boolean).map((a) => { const co = []; for (let i = 0; i <= 60; i++) { const q = slerpLonLat(state.origin, a, i / 60); co.push([q.lon, q.lat]); } return co; });
+        map.addSource('arcs', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'MultiLineString', coordinates: arcs } } });
+        map.addSource('apts', { type: 'geojson', data: { type: 'FeatureCollection', features: AIRPORTS.map((a) => ({ type: 'Feature', properties: { code: a.code }, geometry: { type: 'Point', coordinates: [a.lon, a.lat] } })) } });
+        const vis = { visibility: 'none' };
+        map.addLayer({ id: 'arcs', type: 'line', source: 'arcs', layout: vis, paint: { 'line-color': '#f5d000', 'line-opacity': 0.3, 'line-width': 1.1 } });
+        map.addLayer({ id: 'apt-glow', type: 'circle', source: 'apts', layout: vis, paint: { 'circle-radius': 9, 'circle-color': '#ffd54a', 'circle-opacity': 0.14, 'circle-blur': 1 } });
+        map.addLayer({ id: 'apt-dot', type: 'circle', source: 'apts', layout: vis, paint: { 'circle-radius': 2.2, 'circle-color': '#ffffff', 'circle-opacity': 0.92 } });
+        map.addLayer({ id: 'apt-org', type: 'circle', source: 'apts', layout: vis, filter: ['==', ['get', 'code'], state.origin.code], paint: { 'circle-radius': 6, 'circle-color': '#f5d000', 'circle-opacity': 0.9, 'circle-stroke-width': 3, 'circle-stroke-color': 'rgba(245,208,0,.3)' } });
+        AIRPORTS.forEach((a) => { const e = document.createElement('div'); e.className = 'apin'; e.textContent = a.code; e.style.display = 'none'; e.onclick = () => { state.dest = a; renderDestCarousel(); }; mk[a.code] = { e, m: new GL.Marker({ element: e }).setLngLat([a.lon, a.lat]).addTo(map) }; });
+        ['dragstart', 'drag', 'dragend', 'zoomstart', 'zoom'].forEach((ev) => map.on(ev, () => { lastUser = performance.now(); }));
+      }
+      window.__mapTick = function (now) {
+        const M = window.__M; if (!M) return;
+        const { map, el, useMB } = M, sc = state.screen, globe = sc === 'welcome' || sc === 'home';
+        if (!built) setup(M);
+        M.mk.forEach((e) => { e.style.display = 'none'; });
+        el.style.opacity = 1; el.style.filter = (globe || sc === 'book') ? 'none' : 'blur(6px) brightness(.55)'; el.style.pointerEvents = sc === 'home' ? 'auto' : 'none';
+        const H = el.clientHeight, o = state.origin;
+        if (sc !== cur) {
+          cur = sc; animUntil = now + 1300; lastFitR = 0;
+          ['arcs', 'apt-glow', 'apt-dot', 'apt-org'].forEach((id) => { try { map.setLayoutProperty(id, 'visibility', globe ? 'visible' : 'none'); } catch (e) {} });
+          const inter = sc === 'home'; ['dragPan', 'scrollZoom', 'touchZoomRotate'].forEach((k) => { try { inter ? map[k].enable() : map[k].disable(); } catch (e) {} });
+          if (globe) {
+            try { if (useMB) { map.setProjection('globe'); map.setFog({ color: 'rgb(0,0,0)', 'high-color': 'rgb(0,0,0)', 'horizon-blend': 0, 'space-color': 'rgb(0,0,0)', 'star-intensity': 0 }); } else { map.setProjection({ type: 'globe' }); try { map.setSky({ 'sky-color': '#000000', 'horizon-color': '#000000', 'fog-color': '#000000', 'sky-horizon-blend': 0, 'horizon-fog-blend': 0, 'atmosphere-blend': 0 }); } catch (e) {} } } catch (e) {}
+            map.easeTo({ center: [o.lon, o.lat], zoom: 1.6, pitch: 0, bearing: 0, padding: { top: 0, bottom: sc === 'home' ? Math.round(H * 0.14) : 0, left: 0, right: 0 }, duration: 1200 });
+          } else { try { map.setProjection(useMB ? 'mercator' : { type: 'mercator' }); } catch (e) {} map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, pitch: 0, bearing: 0, duration: 0 }); }
+        }
+        if (globe && now > animUntil && !map.isMoving() && now - lastUser > 250) { const c = map.getCenter(); map.jumpTo({ center: [c.lng + 0.07, c.lat] }); }
+        const book = sc === 'book', cands = book ? new Set(getCandidateDestinations().map((c) => c.ap.code)) : null;
+        Object.keys(mk).forEach((c) => { const e = mk[c].e; e.style.display = book && cands.has(c) ? '' : 'none'; e.classList.toggle('sel', book && state.dest && state.dest.code === c); });
+        if (!book) { if (ring) { map.getSource('ring').setData(EMPTY); ring = 0; } return; }
+        const target = state.durationMins * 12.8; ring = ring ? ring + (target - ring) * 0.15 : target;
+        if (now - lastRing > 60) { lastRing = now; const pts = []; for (let i = 0; i <= 90; i++) pts.push(dest(o.lon, o.lat, i / 90 * 6.283, ring)); map.getSource('ring').setData({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] } });
+          if (Math.abs(ring - lastFitR) > 0.04 * ring || !lastFitR) { lastFitR = ring; const lo = pts.map((p) => p[0]), la = pts.map((p) => p[1]); map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: { top: 140, bottom: Math.round(H * 0.42), left: 40, right: 40 }, maxZoom: 9, duration: 280 }); } }
+      };
+
+      // Accurate dotted map on the boarding pass (real coastlines; falls back to the old drawing if it cannot load)
+      const top = document.querySelector('.ticket-top'), old = top && top.querySelector('.ticket-map-bg');
+      if (!old) return;
+      const cv = document.createElement('canvas'); cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .4s'; old.insertAdjacentElement('afterend', cv);
+      let md = null, sig = '';
+      const ld = (src) => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); });
+      Promise.all([ld('https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js'), fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-50m.json').then((r) => r.json())]).then(([, topo]) => {
+        const land = topojson.feature(topo, topo.objects.land), mc = document.createElement('canvas'); mc.width = 1440; mc.height = 720;
+        const m = mc.getContext('2d'); m.fillStyle = '#fff';
+        (land.features || [land]).forEach((f) => { const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates; polys.forEach((poly) => { m.beginPath(); poly.forEach((r) => r.forEach((q, i) => { const x = (q[0] + 180) * 4, y = (90 - q[1]) * 4; i ? m.lineTo(x, y) : m.moveTo(x, y); })); m.fill('evenodd'); }); });
+        md = m.getImageData(0, 0, 1440, 720).data;
+      }).catch(() => {});
+      setInterval(() => {
+        if (!md || state.screen !== 'pass') return;
+        const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+        const o = state.origin, d = state.dest, key = o.code + d.code + w + 'x' + h; if (key === sig) return; sig = key;
+        const dpr = Math.min(devicePixelRatio || 1, 2); cv.width = w * dpr; cv.height = h * dpr;
+        const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+        const cLon = (o.lon + d.lon) / 2, cLat = (o.lat + d.lat) / 2, ppd = w / Math.max(28, Math.abs(o.lon - d.lon) * 1.6), st = 5;
+        for (let py = st / 2; py < h; py += st) for (let px = st / 2; px < w; px += st) {
+          const lat = cLat - (py - h / 2) / ppd; if (lat < -89 || lat > 89) continue;
+          const lon = ((cLon + (px - w / 2) / ppd + 180) % 360 + 360) % 360 - 180, mx = Math.min(1439, Math.floor((lon + 180) * 4)), my = Math.min(719, Math.floor((90 - lat) * 4));
+          if (md[(my * 1440 + mx) * 4 + 3] > 100) { x.beginPath(); x.arc(px, py, 1.3, 0, 6.283); x.fillStyle = 'rgba(255,255,255,.95)'; x.fill(); }
+        }
+        const P = (a) => [w / 2 + (a.lon - cLon) * ppd, h / 2 - (a.lat - cLat) * ppd], A = P(o), B = P(d);
+        x.setLineDash([5, 5]); x.strokeStyle = '#f5d000'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(A[0], A[1]); x.lineTo(B[0], B[1]); x.stroke(); x.setLineDash([]);
+        [A, B].forEach((q) => { x.beginPath(); x.arc(q[0], q[1], 4, 0, 6.283); x.fillStyle = '#f5d000'; x.fill(); });
+        old.style.display = 'none'; cv.style.opacity = 0.75;
+      }, 400);
     })();
   </script>
 </body>
