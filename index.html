@@ -1506,7 +1506,7 @@
       ctx.font = '700 14px -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.translate(x, y); ctx.rotate(isOrigin ? Math.PI / 4 : 3 * Math.PI / 4); ctx.scale(0.62, 0.62); tracePlane(); ctx.fill();
+      ctx.translate(x + 1.97, y + (isOrigin ? -1.97 : 1.97)); ctx.rotate(isOrigin ? Math.PI / 4 : 3 * Math.PI / 4); ctx.scale(0.62, 0.62); tracePlane(); ctx.fill();
       ctx.restore();
     }
 
@@ -2575,8 +2575,8 @@
       document.head.appendChild(st);
       const D = Math.PI / 180;
       const bearing = (a, b) => { const dl = (b.lon - a.lon) * D, y = Math.sin(dl) * Math.cos(b.lat * D), x = Math.cos(a.lat * D) * Math.sin(b.lat * D) - Math.sin(a.lat * D) * Math.cos(b.lat * D) * Math.cos(dl); return (Math.atan2(y, x) / D + 360) % 360; };
-      const svg = (c, rot) => '<svg width="22" height="22" viewBox="-16 -16 32 32" style="transform:rotate(' + rot + 'deg)"><polygon fill="' + c + '" points="0,-14 3.5,-3 14,3 14,6.5 3.5,3.5 3.5,10 7.5,13.5 7.5,15.5 0,13 -7.5,15.5 -7.5,13.5 -3.5,10 -3.5,3.5 -14,6.5 -14,3 -3.5,-3"/></svg>';
-      function badge(rot) { const d = document.createElement('div'); d.style.cssText = 'width:34px;height:34px;border-radius:9px;background:#0e0f12;border:2.6px solid #f5d000;display:grid;place-items:center'; d.innerHTML = svg('#f5d000', rot); return d; }
+      const svg = (c, rot, tx, ty) => '<svg width="25" height="25" viewBox="-18 -18 36 36"><g transform="translate(' + tx + ' ' + ty + ') rotate(' + rot + ')"><polygon fill="' + c + '" points="0,-14 3.5,-3 14,3 14,6.5 3.5,3.5 3.5,10 7.5,13.5 7.5,15.5 0,13 -7.5,15.5 -7.5,13.5 -3.5,10 -3.5,3.5 -14,6.5 -14,3 -3.5,-3"/></g></svg>';
+      function badge(rot, tx, ty) { const d = document.createElement('div'); d.style.cssText = 'width:36px;height:36px;border-radius:14px;box-sizing:border-box;line-height:0;background:#0e0f12;border:2.6px solid #f5d000;display:grid;place-items:center'; d.innerHTML = svg('#f5d000', rot, tx, ty); return d; }
       function build() {
         const GL = useMB ? mapboxgl : maplibregl;
         if (useMB) mapboxgl.accessToken = MAPBOX_TOKEN;
@@ -2589,8 +2589,8 @@
         window.addEventListener('pointerup', () => { pd = false; });
         const map = new GL.Map({ container: el, style: useMB ? 'mapbox://styles/mapbox/dark-v11' : 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json', ...(useMB ? { projection: 'mercator' } : {}), center: [state.origin.lon, state.origin.lat], zoom: 4, interactive: true, attributionControl: false, fadeDuration: 0 });
         map.addControl(new GL.AttributionControl({ compact: true }), 'bottom-left');
-        const mO = new GL.Marker({ element: badge(45) }), mD = new GL.Marker({ element: badge(135) });
-        const pe = document.createElement('div'); pe.innerHTML = svg('#fff', 0); pe.style.filter = 'drop-shadow(0 6px 6px rgba(0,0,0,.6))'; pe.firstChild.setAttribute('width', 34); pe.firstChild.setAttribute('height', 34);
+        const mO = new GL.Marker({ element: badge(45, 3.18, -3.18) }), mD = new GL.Marker({ element: badge(135, 3.18, 3.18) });
+        const pe = document.createElement('div'); pe.innerHTML = svg('#fff', 0, 0, -3.24); pe.style.filter = 'drop-shadow(0 6px 6px rgba(0,0,0,.6))'; pe.firstChild.setAttribute('width', 38); pe.firstChild.setAttribute('height', 38);
         const mP = new GL.Marker({ element: pe, rotationAlignment: 'map', pitchAlignment: 'map' });
         const line = (coords) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords } });
         let ready = false, sig = '', lastMode = null, lastLabels = null, lastCam = 0, lastDone = 0, pts = [], fz = 8.6, camOff = 0, pd = false, px0 = 0;
@@ -2726,15 +2726,25 @@
       const tilt = -0.38, ct = Math.cos(tilt), st = Math.sin(tilt); let rot = -121 * D;
       const P = (v, lift) => { const x = v[0] * Math.cos(rot) + v[2] * Math.sin(rot), z = -v[0] * Math.sin(rot) + v[2] * Math.cos(rot), y2 = v[1] * ct - z * st, z2 = v[1] * st + z * ct, q = lift || 1; return [C + R * q * x, C - R * q * y2, z2 * q]; };
       const sl = (a, b, t) => { const o = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), s = Math.sin(o) || 1, w1 = Math.sin((1 - t) * o) / s, w2 = Math.sin(t * o) / s; return [a[0] * w1 + b[0] * w2, a[1] * w1 + b[1] * w2, a[2] * w1 + b[2] * w2]; };
-      const fp = (f, t) => P(sl(f.a, f.b, t), 1 + 0.08 * Math.sin(Math.PI * t));
+      const fp = (f, t) => { const th = f.dir * (t - 0.5) * Math.PI, cl = Math.cos(f.lat * D), x = cl * Math.sin(th), y = Math.sin(f.lat * D), z = cl * Math.cos(th), q = 1.06; return [C + R * q * x, C - R * q * (y * ct - z * st), (y * st + z * ct) * q]; };
       const fl = [], MNL = AIRPORTS.find((a) => a.code === 'MNL') || AIRPORTS[0];
-      function spawn() {
-        const A = AIRPORTS; let a = MNL, b, n = 0;
-        for (let i = 0; i < 20; i++) { a = Math.random() < 0.4 ? MNL : A[Math.floor(Math.random() * A.length)]; if (P(V(a.lon, a.lat))[2] > 0.05) break; }
-        do { b = A[Math.floor(Math.random() * A.length)]; n++; } while ((b === a || haversineKm(a, b) < 900 || haversineKm(a, b) > 7500) && n < 30);
-        fl.push({ a: V(a.lon, a.lat), b: V(b.lon, b.lat), t0: performance.now(), dur: 2000 + Math.random() * 1200 });
+      function spawn(delay = 0) {
+        let lat = 0, n = 0;
+        do { lat = -45 + Math.random() * 100; n++; } while (fl.some((f) => Math.abs(f.lat - lat) < 20) && n < 30);
+        fl.push({ lat, dir: Math.random() < 0.5 ? 1 : -1, t0: performance.now() + delay, dur: 1900 + Math.random() * 900 });
       }
-      spawn(); spawn();
+      spawn(0); spawn(700);
+      let land = null;
+      const lsc = document.createElement('script'); lsc.src = 'https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js';
+      lsc.onload = () => fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json').then((r) => r.json()).then((topo) => {
+        const f = topojson.feature(topo, topo.objects.land), mc = document.createElement('canvas'); mc.width = 720; mc.height = 360;
+        const m = mc.getContext('2d'); m.fillStyle = '#fff';
+        (f.features || [f]).forEach((ft) => { const gm = ft.geometry, polys = gm.type === 'Polygon' ? [gm.coordinates] : gm.coordinates; polys.forEach((poly) => { m.beginPath(); poly.forEach((r) => r.forEach((q, i) => { const x = (q[0] + 180) * 2, y = (90 - q[1]) * 2; i ? m.lineTo(x, y) : m.moveTo(x, y); })); m.fill('evenodd'); }); });
+        const dd = m.getImageData(0, 0, 720, 360).data, pts = [];
+        for (let la = -78; la <= 84; la += 4) { const n = Math.max(1, Math.round(360 * Math.cos(la * D) / 4)); for (let j = 0; j < n; j++) { const lo = -180 + 360 * j / n, mx = Math.min(719, Math.floor((lo + 180) * 2)), my = Math.min(359, Math.floor((90 - la) * 2)); if (dd[(my * 720 + mx) * 4 + 3] > 100) pts.push(V(lo, la)); } }
+        land = pts;
+      }).catch(() => {});
+      document.head.appendChild(lsc);
       let phase = 'A', closed = false, fade = 1, last = performance.now(), tB = 0, ringFinal = 40; const tStart = last;
       function thump() {
         if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
@@ -2758,7 +2768,7 @@
         if (closed) return;
         const dt = Math.min(0.05, (now - last) / 1000); last = now; rot -= dt * 0.35;
         let pr = 0;
-        if (phase === 'A') { while (fl.length < 3) spawn(); if (now - tStart > 1700) toB(); }
+        if (phase === 'A') { while (fl.length < 3) spawn(Math.random() * 500); if (now - tStart > 1700) toB(); }
         else { fade = Math.max(0, fade - dt * 3); pr = Math.min(1, (now - tB) / 500); pr = pr * pr * (3 - 2 * pr); }
         const ringW = 3 + (ringFinal - 3) * pr;
         g.clearRect(0, 0, N, N);
@@ -2767,12 +2777,13 @@
         const line = (pts) => { g.beginPath(); let pen = false; pts.forEach((p) => { if (p[2] > 0) { pen ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); pen = true; } else pen = false; }); g.stroke(); };
         for (let lat = -30; lat <= 30; lat += 30) { const a = []; for (let lo = 0; lo <= 360; lo += 6) a.push(P(V(lo, lat))); line(a); }
         for (let lo = 0; lo < 360; lo += 45) { const a = []; for (let la = -90; la <= 90; la += 6) a.push(P(V(lo, la))); line(a); }
+        if (land) { g.fillStyle = '#fff'; const bk = [[], [], []]; land.forEach((v) => { const p = P(v); if (p[2] > 0.05) bk[p[2] < 0.35 ? 0 : p[2] < 0.7 ? 1 : 2].push(p); }); bk.forEach((arr, b) => { g.globalAlpha = 0.28 + 0.22 * b; arr.forEach((p) => { g.fillRect(p[0] - 2, p[1] - 2, 4, 4); }); }); g.globalAlpha = 1; }
         for (let i = fl.length - 1; i >= 0; i--) {
-          const f = fl[i], u = (now - f.t0) / f.dur; if (u > 1) { fl.splice(i, 1); continue; }
+          const f = fl[i], u = (now - f.t0) / f.dur; if (u < 0) continue; if (u > 1) { fl.splice(i, 1); continue; }
           let prev = null; const s0 = Math.max(0, u - 0.28);
-          for (let j = 0; j <= 14; j++) { const q = fp(f, s0 + (u - s0) * j / 14); if (prev && q[2] > 0 && prev[2] > 0) { g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(q[0], q[1]); g.strokeStyle = 'rgba(245,208,0,' + (j / 14) * 0.8 * fade + ')'; g.lineWidth = 2.4; g.stroke(); } prev = q; }
+          for (let j = 0; j <= 14; j++) { const q = fp(f, s0 + (u - s0) * j / 14); if (prev && q[2] > 0 && prev[2] > 0) { g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(q[0], q[1]); g.strokeStyle = 'rgba(245,208,0,' + (j / 14) * 0.8 * fade * Math.min(1, q[2] / 0.3) + ')'; g.lineWidth = 2.4; g.stroke(); } prev = q; }
           const h = fp(f, u), b = fp(f, Math.max(0, u - 0.02));
-          if (h[2] > 0) { g.save(); g.translate(h[0], h[1]); g.rotate(Math.atan2(h[1] - b[1], h[0] - b[0]) + Math.PI / 2); g.scale(1.1, 1.1); g.globalAlpha = fade; g.fillStyle = '#fff'; g.fill(PL); g.restore(); }
+          if (h[2] > 0) { g.save(); g.translate(h[0], h[1]); g.rotate(Math.atan2(h[1] - b[1], h[0] - b[0]) + Math.PI / 2); const sz = 0.7 + 0.4 * Math.min(1, h[2] / 0.5); g.scale(sz, sz); g.globalAlpha = fade * Math.min(1, h[2] / 0.3); g.fillStyle = '#fff'; g.fill(PL); g.restore(); }
         }
         g.beginPath(); g.arc(C, C, R - ringW / 2, 0, 6.283); g.lineWidth = ringW; g.strokeStyle = 'rgba(255,255,255,.95)'; g.stroke();
         requestAnimationFrame(frame);
