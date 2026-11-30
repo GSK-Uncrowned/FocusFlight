@@ -879,6 +879,14 @@
     .ld-sub.show{opacity:1}
     .ld-msg{position:absolute;left:0;right:0;bottom:13%;text-align:center;font:500 14px -apple-system,sans-serif;color:rgba(235,235,245,.55);transition:opacity .3s}
       .welcome-tag{margin-top:14px;font:500 15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;color:rgba(235,235,245,.62);text-align:center}
+      .ticket-card-wrap:has(.ticket-stub.ripped) .ticket-top::before,
+    .ticket-card-wrap:has(.ticket-stub.ripped) .ticket-top::after {
+      content: ""; position: absolute; bottom: -9px; width: 16px; height: 16px; border-radius: 50%; background: #070709;
+      opacity: 0; animation: dentIn 0.3s 0.12s forwards;
+    }
+    .ticket-card-wrap:has(.ticket-stub.ripped) .ticket-top::before { left: -9px; }
+    .ticket-card-wrap:has(.ticket-stub.ripped) .ticket-top::after { right: -9px; }
+    @keyframes dentIn { to { opacity: 1; } }
   </style>
 </head>
 <body>
@@ -2021,7 +2029,10 @@
 
     // Boarding Pass + Barcode + Tear
     function drawBarcode() {
-      const bc = document.getElementById('barcodeCanvas'), g = bc.getContext('2d');
+      const bc = document.getElementById('barcodeCanvas');
+      const dpr = Math.min(window.devicePixelRatio || 1, 3), cw = bc.clientWidth || 340, ch = bc.clientHeight || 56;
+      bc.width = Math.round(cw * dpr); bc.height = Math.round(ch * dpr);
+      const g = bc.getContext('2d');
       const T = ['nnwwn', 'wnnnw', 'nwnnw', 'wwnnn', 'nnwnw', 'wnwnn', 'nwwnn', 'nnnww', 'wnnwn', 'nwnwn'];
       const d = new Date(), seat = String(state.seat || '00A');
       let h = 0; (state.origin.code + state.dest.code).split('').forEach((c) => { h = (h * 31 + c.charCodeAt(0)) % 10000; });
@@ -2031,11 +2042,11 @@
       const els = [1, 1, 1, 1];
       for (let i = 0; i < digits.length; i += 2) { const a = T[+digits[i]], b = T[+digits[i + 1]]; for (let k = 0; k < 5; k++) els.push(a[k] === 'w' ? 3 : 1, b[k] === 'w' ? 3 : 1); }
       els.push(3, 1, 1);
-      const total = els.reduce((a, b) => a + b, 0), quiet = 14, unit = (bc.width - quiet * 2) / total;
+      const total = els.reduce((a, b) => a + b, 0), quiet = Math.round(12 * dpr);
+      const unit = Math.max(1, Math.floor((bc.width - quiet * 2) / total)), x0 = Math.round((bc.width - unit * total) / 2);
       g.fillStyle = '#ffffff'; g.fillRect(0, 0, bc.width, bc.height); g.fillStyle = '#000000';
-      let x = quiet; els.forEach((w, i) => { if (i % 2 === 0) g.fillRect(x, 4, w * unit, 38); x += w * unit; });
-      g.font = '600 10px ui-monospace, Menlo, monospace'; g.textAlign = 'center';
-      g.fillText(digits.replace(/(.{4})/g, '$1 ').trim(), bc.width / 2, 53);
+      const top = Math.round(7 * dpr), bh = Math.round((ch - 14) * dpr);
+      let x = x0; els.forEach((w, i) => { if (i % 2 === 0) g.fillRect(x, top, w * unit, bh); x += w * unit; });
     }
 
     function populateBoardingPass() {
@@ -2687,10 +2698,10 @@
       let md = null, sig = '';
       const ld = (src) => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); });
       Promise.all([ld('https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js'), fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-50m.json').then((r) => r.json())]).then(([, topo]) => {
-        const land = topojson.feature(topo, topo.objects.land), mc = document.createElement('canvas'); mc.width = 1440; mc.height = 720;
+        const land = topojson.feature(topo, topo.objects.land), mc = document.createElement('canvas'); mc.width = 2880; mc.height = 1440;
         const m = mc.getContext('2d'); m.fillStyle = '#fff';
-        (land.features || [land]).forEach((f) => { const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates; polys.forEach((poly) => { m.beginPath(); poly.forEach((r) => r.forEach((q, i) => { const x = (q[0] + 180) * 4, y = (90 - q[1]) * 4; i ? m.lineTo(x, y) : m.moveTo(x, y); })); m.fill('evenodd'); }); });
-        md = m.getImageData(0, 0, 1440, 720).data;
+        (land.features || [land]).forEach((f) => { const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates; polys.forEach((poly) => { m.beginPath(); poly.forEach((r) => r.forEach((q, i) => { const x = (q[0] + 180) * 8, y = (90 - q[1]) * 8; i ? m.lineTo(x, y) : m.moveTo(x, y); })); m.fill('evenodd'); }); });
+        md = m.getImageData(0, 0, 2880, 1440).data;
       }).catch(() => {});
       setInterval(() => {
         if (!md || state.screen !== 'pass') return;
@@ -2698,13 +2709,13 @@
         const o = state.origin, d = state.dest, key = o.code + d.code + w + 'x' + h; if (key === sig) return; sig = key;
         const dpr = Math.min(devicePixelRatio || 1, 2); cv.width = w * dpr; cv.height = h * dpr;
         const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-        const cLon = (o.lon + d.lon) / 2, cLat = (o.lat + d.lat) / 2, ppd = w / Math.max(28, Math.abs(o.lon - d.lon) * 1.6), st = 5;
+        const dl = ((d.lon - o.lon + 540) % 360) - 180, cLon = o.lon + dl / 2, cLat = (o.lat + d.lat) / 2, ppd = Math.min(w / Math.max(8, Math.abs(dl) * 1.7), h / Math.max(5, Math.abs(d.lat - o.lat) * 1.9)), st = 5;
         for (let py = st / 2; py < h; py += st) for (let px = st / 2; px < w; px += st) {
           const lat = cLat - (py - h / 2) / ppd; if (lat < -89 || lat > 89) continue;
-          const lon = ((cLon + (px - w / 2) / ppd + 180) % 360 + 360) % 360 - 180, mx = Math.min(1439, Math.floor((lon + 180) * 4)), my = Math.min(719, Math.floor((90 - lat) * 4));
-          if (md[(my * 1440 + mx) * 4 + 3] > 100) { x.beginPath(); x.arc(px, py, 1.3, 0, 6.283); x.fillStyle = 'rgba(255,255,255,.95)'; x.fill(); }
+          const lon = ((cLon + (px - w / 2) / ppd + 180) % 360 + 360) % 360 - 180, mx = Math.min(2879, Math.floor((lon + 180) * 8)), my = Math.min(1439, Math.floor((90 - lat) * 8));
+          if (md[(my * 2880 + mx) * 4 + 3] > 100) { x.beginPath(); x.arc(px, py, 1.3, 0, 6.283); x.fillStyle = 'rgba(255,255,255,.95)'; x.fill(); }
         }
-        const P = (a) => [w / 2 + (a.lon - cLon) * ppd, h / 2 - (a.lat - cLat) * ppd], A = P(o), B = P(d);
+        const P = (a) => [w / 2 + ((((a.lon - cLon + 540) % 360) + 360) % 360 - 180) * ppd, h / 2 - (a.lat - cLat) * ppd], A = P(o), B = P(d);
         x.setLineDash([5, 5]); x.strokeStyle = '#f5d000'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(A[0], A[1]); x.lineTo(B[0], B[1]); x.stroke(); x.setLineDash([]);
         [A, B].forEach((q) => { x.beginPath(); x.arc(q[0], q[1], 4, 0, 6.283); x.fillStyle = '#f5d000'; x.fill(); });
         old.style.display = 'none'; cv.style.opacity = 0.75;
