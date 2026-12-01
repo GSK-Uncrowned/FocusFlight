@@ -1332,13 +1332,20 @@
       };
     }
 
+    const ROUTES = new Map();
+    let _cK = '', _cBase = [], _dK = '', _dR = [];
     function getCandidateDestinations() {
-      const all = AIRPORTS
-        .filter(a => a.code !== state.origin.code)
-        .map(a => { const km = haversineKm(state.origin, a); return { ap: a, km, estMins: Math.max(10, Math.round(km / 12.8)) }; })
-        .sort((a, b) => a.estMins - b.estMins);
-      const reached = all.filter(c => c.estMins <= state.durationMins);
-      return reached.length ? reached : all.slice(0, 1);
+      const o = state.origin, k = o.code + '|' + AIRPORTS.length + '|' + ROUTES.size;
+      if (k !== _cK) {
+        _cK = k; _dK = ''; const rs = ROUTES.get(o.code);
+        _cBase = AIRPORTS.filter(a => a.code !== o.code && (!rs || !rs.size || rs.has(a.code)))
+          .map(a => { const km = haversineKm(o, a); return { ap: a, km, estMins: Math.max(10, Math.round(km / 12.8)) }; })
+          .sort((a, b) => a.estMins - b.estMins);
+        window.__allDests = _cBase;
+      }
+      const dk = k + '|' + state.durationMins;
+      if (dk !== _dK) { _dK = dk; const reached = _cBase.filter(c => c.estMins <= state.durationMins); _dR = reached.length ? reached : _cBase.slice(0, 1); }
+      return _dR;
     }
 
     const SFX = {
@@ -1914,16 +1921,16 @@
     }
 
     // Ruler
-    const MIN_DUR = 10, MAX_DUR = 300, STEP_PX = 14;
+    const MIN_DUR = 10, MAX_DUR = 1200, STEP_PX = 14;
     const rulerWrap = document.getElementById('rulerWrap');
     const rulerTrack = document.getElementById('rulerTrack');
     let rulerOffset = 0;
 
     function renderRuler() {
       rulerTrack.innerHTML = '';
-      for (let m = MIN_DUR; m <= MAX_DUR; m += 2) {
+      for (let m = MIN_DUR; m <= MAX_DUR; m += 5) {
         const col = document.createElement('div');
-        const isMajor = m % 10 === 0;
+        const isMajor = m % 30 === 0;
         col.className = `tick-col ${isMajor ? 'major' : ''}`;
         col.dataset.mins = m;
         col.innerHTML = `<div class="tick-line"></div>${isMajor ? `<div class="tick-label">${formatMins(m)}</div>` : ''}`;
@@ -1933,16 +1940,16 @@
 
     function positionRuler(mins) {
       const center = (rulerWrap.clientWidth || 380) / 2;
-      const idx = (mins - MIN_DUR) / 2;
+      const idx = (mins - MIN_DUR) / 5;
       rulerOffset = center - idx * STEP_PX - STEP_PX / 2;
       rulerTrack.style.transform = `translateX(${rulerOffset}px)`;
       document.querySelectorAll('.tick-col').forEach(c => {
-        c.classList.toggle('active-label', Math.abs(Number(c.dataset.mins) - mins) <= 4);
+        c.classList.toggle('active-label', Math.abs(Number(c.dataset.mins) - mins) <= 7);
       });
     }
 
     function selectDurationFromRuler(mins) {
-      const clamped = Math.max(MIN_DUR, Math.min(MAX_DUR, Math.round(mins / 2) * 2));
+      const clamped = Math.max(MIN_DUR, Math.min(MAX_DUR, Math.round(mins / 5) * 5));
       if (clamped !== state.durationMins) SFX.tick();
       state.durationMins = clamped;
       positionRuler(state.durationMins);
@@ -1962,20 +1969,20 @@
       const dx = e.clientX - rStartX;
       const center = (rulerWrap.clientWidth || 380) / 2;
       const rawIdx = (center - (rStartOff + dx) - STEP_PX / 2) / STEP_PX;
-      selectDurationFromRuler(Math.round(rawIdx) * 2 + MIN_DUR);
+      selectDurationFromRuler(Math.round(rawIdx) * 5 + MIN_DUR);
     });
     rulerWrap.addEventListener('pointerup', () => { rDrag = false; });
     rulerWrap.addEventListener('wheel', (e) => {
       e.preventDefault();
       SFX.boot();
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      selectDurationFromRuler(state.durationMins + (delta > 0 ? 2 : -2));
+      selectDurationFromRuler(state.durationMins + (delta > 0 ? 5 : -5));
     }, { passive: false });
 
     function renderDestCarousel() {
       const car = document.getElementById('destCarousel');
       car.innerHTML = '';
-      getCandidateDestinations().forEach(({ ap, estMins }) => {
+      getCandidateDestinations().slice(-150).forEach(({ ap, estMins }) => {
         const isSel = ap.code === state.dest.code;
         const card = document.createElement('button');
         card.className = `dest-card ${isSel ? 'selected' : ''}`;
@@ -2304,6 +2311,7 @@
           <p style="font-size:14px; color:var(--muted); margin-bottom:20px;">
             You completed ${formatMins(entry.mins)} of focus and flew ${entry.km.toLocaleString()} km.
           </p>
+          <button onclick="openShare(${entry.id}, true)" style="width:100%;height:46px;border-radius:23px;border:0;background:var(--yellow);color:#111;font:700 15px -apple-system,sans-serif;cursor:pointer;margin-bottom:10px;">Share this flight</button>
           <button class="white-pill-btn" onclick="closeModal(); goToScreen('home');">Done</button>
         </div>
       `);
@@ -2320,15 +2328,18 @@
       const rows = state.history.length === 0
         ? `<div style="text-align:center; padding:24px; color:var(--muted);">No flights completed yet.</div>`
         : state.history.map(h => `
-          <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid rgba(255,255,255,0.08);">
+          <button onclick="openShare(${h.id})" style="display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; padding:12px 0; border:0; border-bottom:1px solid rgba(255,255,255,0.08); background:none; color:inherit; text-align:left; font:inherit; cursor:pointer;">
             <div>
               <div style="font-weight:600; font-size:15px;">${h.orig} → ${h.dest} <span style="color:var(--muted); font-size:13px;">(${h.city})</span></div>
               <div style="font-size:12px; color:var(--muted); margin-top:2px;">${h.date} • ${formatMins(h.mins)} • Seat ${h.seat}</div>
             </div>
-            <div style="font-family:var(--mono); font-size:13px; color:var(--yellow);">${h.km.toLocaleString()} km</div>
-          </div>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span style="font-family:var(--mono); font-size:13px; color:var(--yellow);">${h.km.toLocaleString()} km</span>
+              <span style="width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,0.1);">↗</span>
+            </div>
+          </button>
         `).join('');
-      openModal(`<div class="sheet-head"><h3>History</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>${rows}`);
+      openModal(`<div class="sheet-head"><h3>History</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>${state.history.length ? '<div style="font-size:12px;color:var(--muted);margin:2px 0 6px;">Tap a flight to share it</div>' : ''}${rows}`);
     };
 
     document.getElementById('openTrendsBtn').onclick = () => {
@@ -2349,34 +2360,53 @@
       `);
     };
 
+    const POP = ['MNL', 'CEB', 'HKG', 'SIN', 'ICN', 'HND', 'LAX', 'JFK', 'SFO', 'LHR', 'CDG', 'FRA', 'DXB', 'SYD', 'YYZ', 'GRU', 'JNB', 'DEL', 'BKK', 'IST'];
+    let _apPick = null;
+    window.airportSearch = (q) => {
+      const t = String(q || '').trim().toLowerCase(), src = _apPick.source();
+      const list = (t ? src.filter(a => (a.city + ' ' + a.code + ' ' + (a.name || '') + ' ' + (a.country || '')).toLowerCase().includes(t))
+        : (_apPick.popular ? POP.map(c => src.find(a => a.code === c)).filter(Boolean) : src)).slice(0, 40);
+      document.getElementById('apRes').innerHTML = list.map(a => `
+        <button onclick="airportChosen('${a.code}')" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:12px;border-radius:12px;border:0;background:rgba(255,255,255,0.05);color:#fff;margin-bottom:6px;text-align:left;font:inherit;cursor:pointer;">
+          <span><strong style="font-family:var(--mono);color:var(--yellow);">${a.code}</strong> &nbsp;${a.city}<span style="color:var(--muted);font-size:12px;"> · ${a.country || ''}</span></span>
+          <span style="color:var(--muted);font-size:13px;">${_apPick.right ? _apPick.right(a) : ''}</span>
+        </button>`).join('') || '<div style="padding:14px;color:var(--muted);">No airports found</div>';
+    };
+    window.airportChosen = (code) => { const a = AIRPORTS.find(x => x.code === code); closeModal(); if (a && _apPick) _apPick.onPick(a); };
+    function openAirportSearch(title, cfg) {
+      _apPick = cfg;
+      openModal(`<div class="sheet-head"><h3>${title}</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>
+        <input id="apQ" placeholder="Search city or airport code" oninput="airportSearch(this.value)" style="width:100%;padding:12px 14px;border-radius:14px;border:0;margin:6px 0 10px;background:rgba(255,255,255,0.08);color:#fff;font:inherit;outline:none;">
+        <div id="apRes" style="max-height:46vh;overflow-y:auto;"></div>
+        <div style="margin-top:8px;font-size:11px;color:var(--muted);">Airport and route data: OpenFlights (ODbL)</div>`);
+      airportSearch('');
+      setTimeout(() => { const i = document.getElementById('apQ'); if (i) i.focus(); }, 60);
+    }
     function openHomePicker() {
-      const opts = AIRPORTS.map(a => `
-        <button onclick="setHome('${a.code}')" style="display:flex; justify-content:space-between; width:100%; padding:12px; border-radius:12px; border:1px solid ${a.code === state.origin.code ? 'var(--yellow)' : 'rgba(255,255,255,0.08)'}; background:rgba(255,255,255,0.04); color:#fff; margin-bottom:8px; cursor:pointer;">
-          <span><strong>${a.code}</strong> — ${a.city}</span>
-          <span style="color:var(--yellow);">${a.code === state.origin.code ? 'Home' : ''}</span>
-        </button>
-      `).join('');
-      openModal(`<div class="sheet-head"><h3>Departure City</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>${opts}`);
+      openAirportSearch('Departure City', { source: () => AIRPORTS, popular: true, right: a => a.code === state.origin.code ? 'Home' : '', onPick: a => window.setHome(a.code) });
     }
     document.getElementById('openSettingsBtn').onclick = openHomePicker;
     document.getElementById('homeCityBtn').onclick = openHomePicker;
 
     window.setHome = (code) => {
-      state.origin = AIRPORTS.find(a => a.code === code) || AIRPORTS[0];
-      state.targetLon = state.origin.lon; state.targetLat = state.origin.lat;
+      const a = AIRPORTS.find(x => x.code === code); if (!a) return;
+      state.origin = a; state.targetLon = a.lon; state.targetLat = a.lat;
+      try { localStorage.setItem('takeoff_home', a.code); } catch (e) {}
+      const c = getCandidateDestinations(); state.dest = c[c.length - 1].ap;
       updateHomeUI(); closeModal();
+      if (window.__refreshHome) window.__refreshHome();
     };
 
     document.getElementById('searchAirportBtn').onclick = () => {
-      const list = AIRPORTS.filter(a => a.code !== state.origin.code).map(a => `
-        <button onclick="pickDest('${a.code}')" style="display:flex; justify-content:space-between; width:100%; padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,0.08); background:rgba(255,255,255,0.04); color:#fff; margin-bottom:8px; cursor:pointer;">
-          <span><strong style="color:var(--yellow); font-family:var(--mono);">${a.code}</strong> &nbsp;${a.city}</span>
-          <span style="color:var(--muted); font-size:13px;">${haversineKm(state.origin, a).toLocaleString()} km</span>
-        </button>
-      `).join('');
-      openModal(`<div class="sheet-head"><h3>Destinations</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="closeModal()">✕</button></div>${list}`);
+      getCandidateDestinations();
+      openAirportSearch('Destinations', { source: () => (window.__allDests || []).map(c => c.ap), popular: false, right: a => haversineKm(state.origin, a).toLocaleString() + ' km', onPick: a => window.pickDest(a.code) });
     };
-    window.pickDest = (code) => { state.dest = AIRPORTS.find(a => a.code === code); renderDestCarousel(); closeModal(); };
+    window.pickDest = (code) => {
+      const a = AIRPORTS.find(x => x.code === code); if (!a) return;
+      const need = Math.min(MAX_DUR, Math.max(MIN_DUR, Math.ceil(Math.max(10, Math.round(haversineKm(state.origin, a) / 12.8)) / 5) * 5));
+      if (need > state.durationMins) { state.durationMins = need; positionRuler(need); }
+      state.dest = a; renderDestCarousel(); closeModal();
+    };
 
     document.getElementById('editSoundBtn').onclick = () => {
       openModal(`
@@ -2620,16 +2650,16 @@
           if (!on) { lastMode = null; if (ready && window.__mapTick) window.__mapTick(now); requestAnimationFrame(tick); return; }
           el.style.opacity = 1; el.style.filter = 'none'; el.style.pointerEvents = state.camMode === 'follow' ? 'auto' : 'none'; window.__M.mk.forEach((e) => { e.style.display = ''; });
           const o = state.origin, d = state.dest, sg = o.code + d.code;
-          if (sg !== sig) { sig = sg; pts = []; for (let i = 0; i <= 100; i++) { const q = slerpLonLat(o, d, i / 100); pts.push([q.lon, q.lat]); } map.getSource('all').setData(line(pts)); mO.setLngLat([o.lon, o.lat]); mD.setLngLat([d.lon, d.lat]); lastMode = null; fz = Math.max(6.8, Math.min(11.4, 11.4 - 1.05 * Math.log2(Math.max(haversineKm(o, d), 60) / 100))); }
-          const prog = Math.min(1, Math.max(0, 1 - state.remainingMs / state.totalMs)), pos = slerpLonLat(o, d, prog);
-          const nx = prog > .98 ? slerpLonLat(o, d, prog - .02) : slerpLonLat(o, d, prog + .02), brg = prog > .98 ? (bearing(pos, nx) + 180) % 360 : bearing(pos, nx);
+          if (sg !== sig) { sig = sg; pts = []; for (let i = 0; i <= 100; i++) { const q = slerpLonLat(o, d, i / 100); pts.push([q.lon, q.lat]); } for (let i = 1; i < pts.length; i++) { while (pts[i][0] - pts[i - 1][0] > 180) pts[i][0] -= 360; while (pts[i][0] - pts[i - 1][0] < -180) pts[i][0] += 360; } map.getSource('all').setData(line(pts)); mO.setLngLat([o.lon, o.lat]); mD.setLngLat(pts[100]); lastMode = null; fz = Math.max(6.8, Math.min(11.4, 11.4 - 1.05 * Math.log2(Math.max(haversineKm(o, d), 60) / 100))); }
+          const prog = Math.min(1, Math.max(0, 1 - state.remainingMs / state.totalMs)), at = (p) => { const x = Math.min(100, Math.max(0, p * 100)), i = Math.min(99, Math.floor(x)), f = x - i; return { lon: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, lat: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f }; }, pos = at(prog);
+          const nx = prog > .98 ? at(prog - .02) : at(prog + .02), brg = prog > .98 ? (bearing(pos, nx) + 180) % 360 : bearing(pos, nx);
           mP.setLngLat([pos.lon, pos.lat]); mP.setRotation(brg);
           if (now - lastDone > 400) { lastDone = now; map.getSource('done').setData(line(pts.slice(0, Math.max(2, Math.round(prog * 100) + 1)).concat([[pos.lon, pos.lat]]))); }
           if (state.showLabels !== lastLabels) { lastLabels = state.showLabels; map.getStyle().layers.forEach((l) => { if (l.type === 'symbol') map.setLayoutProperty(l.id, 'visibility', lastLabels ? 'visible' : 'none'); }); }
           const first = state.camMode !== lastMode;
           if (first) { lastMode = state.camMode; map.resize(); camOff = 0; }
           if (state.camMode === 'route') {
-            if (first) { map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 0 }); map.fitBounds([[Math.min(o.lon, d.lon), Math.min(o.lat, d.lat)], [Math.max(o.lon, d.lon), Math.max(o.lat, d.lat)]], { padding: { top: 130, bottom: 170, left: 50, right: 50 }, pitch: 0, bearing: 0, duration: 1100 }); }
+            if (first) { map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 0 }); map.fitBounds([[Math.min(...pts.map((q) => q[0])), Math.min(...pts.map((q) => q[1]))], [Math.max(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[1]))]], { padding: { top: 130, bottom: 170, left: 50, right: 50 }, pitch: 0, bearing: 0, duration: 1100 }); }
           } else if (first || pd || now - lastCam > 450) {
             lastCam = now;
             map.easeTo({ center: [pos.lon, pos.lat], zoom: fz, pitch: 60, bearing: (brg + camOff) % 360, padding: { top: Math.round(el.clientHeight * .32), bottom: 0, left: 0, right: 0 }, duration: pd ? 0 : first ? 1400 : 480, easing: first ? (t) => t * (2 - t) : (t) => t });
@@ -2643,52 +2673,104 @@
     /* ===== Real map on every screen (globe on welcome/home, reach ring on booking) + accurate dotted ticket map ===== */
     (function () {
       const D = Math.PI / 180;
-      let returned = true, swayT0 = 0, cur = null, built = false, mk = {}, ring = 0, lastFitR = 0, lastRing = 0, lastUser = 0, animUntil = 0;
+      let returned = true, swayT0 = 0, cur = null, built = false, mk = {}, ringPts = [], rcv = null, pool = [], poolSig = '', bookGlobe = false, ring = 0, lastFitR = 0, lastRing = 0, lastUser = 0, animUntil = 0;
       const dest = (lon, lat, b, km) => { const d = km / 6371, l1 = lat * D, o1 = lon * D, l2 = Math.asin(Math.sin(l1) * Math.cos(d) + Math.cos(l1) * Math.sin(d) * Math.cos(b)), o2 = o1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(l1), Math.cos(d) - Math.sin(l1) * Math.sin(l2)); return [o2 / D, l2 / D]; };
       const EMPTY = { type: 'FeatureCollection', features: [] };
+      function aptFC() {
+        const nr = ROUTES.size;
+        return { type: 'FeatureCollection', features: AIRPORTS.map((a) => ({ type: 'Feature', properties: { code: a.code, deg: nr ? (ROUTES.get(a.code) ? ROUTES.get(a.code).size : 0) : 100 }, geometry: { type: 'Point', coordinates: [a.lon, a.lat] } })) };
+      }
+      const tier = (a, b, c) => ['interpolate', ['linear'], ['zoom'], 1, ['case', ['>=', ['get', 'deg'], 90], a, 0], 2.2, ['case', ['>=', ['get', 'deg'], 40], b, 0], 3.5, ['case', ['>=', ['get', 'deg'], 12], c, 0], 5, c];
       function setup(M) {
         const { map, GL } = M; built = true;
         if (!M.useMB) { try { map.getStyle().layers.forEach((l) => { try { if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#1b1c1f'); else if (l.type === 'fill' && /water/.test(l.id)) map.setPaintProperty(l.id, 'fill-color', '#08080a'); else if (l.type === 'line' && /boundary|admin|country/.test(l.id)) map.setPaintProperty(l.id, 'line-color', '#3b3c41'); } catch (e) {} }); } catch (e) {} }
         map.addSource('ring', { type: 'geojson', data: EMPTY });
         map.addLayer({ id: 'ring-fill', type: 'fill', source: 'ring', paint: { 'fill-color': '#f5d000', 'fill-opacity': 0.07 } });
         map.addLayer({ id: 'ring-line', type: 'line', source: 'ring', paint: { 'line-color': '#f5d000', 'line-width': 2, 'line-opacity': 0.85 } });
-        const arcs = ['ICN', 'HND', 'SIN', 'HKG', 'TPE', 'BKK', 'SYD', 'DXB', 'LAX', 'CEB', 'KIX', 'GUM'].map((c) => AIRPORTS.find((a) => a.code === c)).filter(Boolean).map((a) => { const co = []; for (let i = 0; i <= 60; i++) { const q = slerpLonLat(state.origin, a, i / 60); co.push([q.lon, q.lat]); } return co; });
+        const arcs = arcCoords();
         map.addSource('arcs', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'MultiLineString', coordinates: arcs } } });
-        map.addSource('apts', { type: 'geojson', data: { type: 'FeatureCollection', features: AIRPORTS.map((a) => ({ type: 'Feature', properties: { code: a.code }, geometry: { type: 'Point', coordinates: [a.lon, a.lat] } })) } });
+        map.addSource('apts', { type: 'geojson', data: aptFC() });
         const vis = { visibility: 'none' };
         map.addLayer({ id: 'arcs', type: 'line', source: 'arcs', layout: vis, paint: { 'line-color': '#f5d000', 'line-opacity': 0.3, 'line-width': 1.1 } });
-        map.addLayer({ id: 'apt-glow', type: 'circle', source: 'apts', layout: vis, paint: { 'circle-radius': 9, 'circle-color': '#ffd54a', 'circle-opacity': 0.14, 'circle-blur': 1 } });
-        map.addLayer({ id: 'apt-dot', type: 'circle', source: 'apts', layout: vis, paint: { 'circle-radius': 2.2, 'circle-color': '#ffffff', 'circle-opacity': 0.92 } });
+        map.addLayer({ id: 'apt-glow', type: 'circle', source: 'apts', layout: vis, paint: { 'circle-radius': tier(12, 10, 8), 'circle-color': '#ffd54a', 'circle-opacity': 0.28, 'circle-blur': 1 } });
+        map.addLayer({ id: 'apt-dot', type: 'circle', source: 'apts', layout: vis, paint: { 'circle-radius': tier(2.8, 2.6, 2.2), 'circle-color': '#ffffff', 'circle-opacity': 1 } });
         map.addLayer({ id: 'apt-org', type: 'circle', source: 'apts', layout: vis, filter: ['==', ['get', 'code'], state.origin.code], paint: { 'circle-radius': 6, 'circle-color': '#f5d000', 'circle-opacity': 0.9, 'circle-stroke-width': 3, 'circle-stroke-color': 'rgba(245,208,0,.3)' } });
-        AIRPORTS.forEach((a) => { const e = document.createElement('div'); e.className = 'apin'; e.textContent = a.code; e.style.display = 'none'; e.onclick = () => { state.dest = a; renderDestCarousel(); }; mk[a.code] = { e, m: new GL.Marker({ element: e }).setLngLat([a.lon, a.lat]).addTo(map) }; });
+        pool = Array.from({ length: 14 }, () => { const e = document.createElement('div'); e.className = 'apin'; e.style.display = 'none'; const p = { e, a: null, m: null }; e.onclick = () => { if (p.a) { state.dest = p.a; renderDestCarousel(); poolSig = ''; } }; p.m = new GL.Marker({ element: e }).setLngLat([0, 0]).addTo(map); return p; });
         ['dragstart', 'drag', 'dragend', 'zoomstart', 'zoom'].forEach((ev) => map.on(ev, (e) => { if (e && e.originalEvent) { lastUser = performance.now(); returned = false; } }));
+      }
+      function arcCoords() {
+        getCandidateDestinations(); const L = window.__allDests || [], out = [];
+        const step = Math.max(1, Math.floor(L.length / 14));
+        for (let k = 0; k < L.length && out.length < 14; k += step) {
+          const co = []; for (let i = 0; i <= 60; i++) { const q = slerpLonLat(state.origin, L[k].ap, i / 60); co.push([q.lon, q.lat]); }
+          for (let i = 1; i < co.length; i++) { while (co[i][0] - co[i - 1][0] > 180) co[i][0] -= 360; while (co[i][0] - co[i - 1][0] < -180) co[i][0] += 360; }
+          out.push(co);
+        }
+        return out;
+      }
+      window.__refreshHome = function () {
+        const M = window.__M; if (!M || !built) return; const map = M.map;
+        try {
+          map.getSource('apts').setData(aptFC());
+          map.getSource('arcs').setData({ type: 'Feature', geometry: { type: 'MultiLineString', coordinates: arcCoords() } });
+          map.setFilter('apt-org', ['==', ['get', 'code'], state.origin.code]);
+        } catch (e) {}
+        if (state.screen === 'home' || state.screen === 'welcome') map.easeTo({ center: [state.origin.lon, state.origin.lat], duration: 1400 });
+      };
+      function clearRing() { if (rcv) { const x = rcv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, rcv.width, rcv.height); } }
+      function drawRing(map, el) {
+        if (!rcv) { rcv = document.createElement('canvas'); rcv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:9;pointer-events:none'; el.insertAdjacentElement('afterend', rcv); }
+        const w = el.clientWidth, h = el.clientHeight, d = Math.min(devicePixelRatio || 1, 2);
+        if (rcv.width !== Math.round(w * d) || rcv.height !== Math.round(h * d)) { rcv.width = Math.round(w * d); rcv.height = Math.round(h * d); }
+        const x = rcv.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h);
+        if (!ringPts.length) return;
+        const c = map.getCenter(), lim = Math.min(1.5, 1.1 + 0.25 * map.getZoom()), sp = Math.sin(c.lat * D), cp = Math.cos(c.lat * D);
+        const pr = ringPts.map((q) => { const dd = Math.acos(Math.max(-1, Math.min(1, sp * Math.sin(q[1] * D) + cp * Math.cos(q[1] * D) * Math.cos((q[0] - c.lng) * D)))); if (dd > lim) return null; const p = map.project(q); return [p.x, p.y]; });
+        x.lineJoin = 'round'; x.lineWidth = 2; x.strokeStyle = 'rgba(245,208,0,.9)'; x.shadowColor = 'rgba(245,208,0,.5)'; x.shadowBlur = 8;
+        x.beginPath();
+        if (pr.every(Boolean)) { pr.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fillStyle = 'rgba(245,208,0,.08)'; x.fill(); }
+        else { let pen = false; pr.forEach((p) => { if (p) { pen ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]); pen = true; } else pen = false; }); }
+        x.stroke();
       }
       window.__mapTick = function (now) {
         const M = window.__M; if (!M) return;
         const { map, el, useMB } = M, sc = state.screen, globe = sc === 'welcome' || sc === 'home';
         if (!built) setup(M);
         M.mk.forEach((e) => { e.style.display = 'none'; });
-        el.style.opacity = 1; el.style.filter = (globe || sc === 'book') ? 'none' : 'blur(6px) brightness(.55)'; el.style.pointerEvents = sc === 'home' ? 'auto' : 'none';
+        el.style.opacity = 1; el.style.filter = (globe || sc === 'book') ? 'none' : 'blur(6px) brightness(.55)'; el.style.pointerEvents = (sc === 'home' || sc === 'book') ? 'auto' : 'none';
         const H = el.clientHeight, o = state.origin;
         if (sc !== cur) {
-          cur = sc; animUntil = now + 1300; lastFitR = 0; returned = true; swayT0 = animUntil;
+          cur = sc; animUntil = now + 1300; lastFitR = 0; returned = true; swayT0 = animUntil; bookGlobe = false;
           ['arcs', 'apt-glow', 'apt-dot', 'apt-org'].forEach((id) => { try { map.setLayoutProperty(id, 'visibility', globe ? 'visible' : 'none'); } catch (e) {} });
-          const inter = sc === 'home'; ['dragPan', 'scrollZoom', 'touchZoomRotate'].forEach((k) => { try { inter ? map[k].enable() : map[k].disable(); } catch (e) {} });
+          const inter = sc === 'home' || sc === 'book'; ['dragPan'].forEach((k) => { try { inter ? map[k].enable() : map[k].disable(); } catch (e) {} });
           if (globe) {
             try { if (useMB) { map.setProjection('globe'); map.setFog({ color: 'rgb(0,0,0)', 'high-color': 'rgb(0,0,0)', 'horizon-blend': 0, 'space-color': 'rgb(0,0,0)', 'star-intensity': 0 }); } else { map.setProjection({ type: 'globe' }); try { map.setSky({ 'sky-color': '#000000', 'horizon-color': '#000000', 'fog-color': '#000000', 'sky-horizon-blend': 0, 'horizon-fog-blend': 0, 'atmosphere-blend': 0 }); } catch (e) {} } } catch (e) {}
             map.easeTo({ center: [o.lon, o.lat], zoom: 1.6, pitch: 0, bearing: 0, padding: { top: 0, bottom: sc === 'home' ? Math.round(H * 0.14) : 0, left: 0, right: 0 }, duration: 1200 });
-          } else { try { map.setProjection(useMB ? 'mercator' : { type: 'mercator' }); } catch (e) {} map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, pitch: 0, bearing: 0, duration: 0 }); }
+          } else { try { map.setProjection(useMB ? (sc === 'book' ? 'globe' : 'mercator') : { type: sc === 'book' ? 'globe' : 'mercator' }); } catch (e) {} map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, pitch: 0, bearing: 0, duration: 0 }); }
         }
         if (globe && now > animUntil && !map.isMoving()) {
           if (!returned && now - lastUser > 700) { returned = true; animUntil = now + 2500; swayT0 = animUntil; map.easeTo({ center: [o.lon, o.lat], zoom: 1.6, duration: 2400, easing: (t) => t * t * (3 - 2 * t) }); }
           else if (returned) { const t = (now - swayT0) / 1000; map.jumpTo({ center: [o.lon + 7 * Math.sin(t * 0.45), o.lat + 2.5 * Math.sin(t * 0.3)] }); }
         }
-        const book = sc === 'book', cands = book ? new Set(getCandidateDestinations().map((c) => c.ap.code)) : null;
-        Object.keys(mk).forEach((c) => { const e = mk[c].e; e.style.display = book && cands.has(c) ? '' : 'none'; e.classList.toggle('sel', book && state.dest && state.dest.code === c); });
-        if (!book) { if (ring) { map.getSource('ring').setData(EMPTY); ring = 0; } return; }
+        const book = sc === 'book';
+        if (book) {
+          const sig = state.origin.code + '|' + state.durationMins + '|' + (state.dest ? state.dest.code : '') + '|' + AIRPORTS.length;
+          if (sig !== poolSig) {
+            poolSig = sig; const cl = getCandidateDestinations().map((c) => c.ap); let show = cl.slice(-13);
+            if (state.dest && !show.includes(state.dest)) show = [state.dest].concat(show.slice(1));
+            pool.forEach((p, i) => { const a = show[i]; if (!a) { p.e.style.display = 'none'; return; } p.a = a; p.e.textContent = a.code; p.m.setLngLat([a.lon, a.lat]); p.e.style.display = ''; p.e.classList.toggle('sel', !!state.dest && state.dest.code === a.code); });
+          }
+        } else if (poolSig) { poolSig = ''; pool.forEach((p) => { p.e.style.display = 'none'; }); }
+        if (!book) { if (ring) { map.getSource('ring').setData(EMPTY); ring = 0; } clearRing(); return; }
         const target = state.durationMins * 12.8; ring = ring ? ring + (target - ring) * 0.15 : target;
-        if (now - lastRing > 60) { lastRing = now; const pts = []; for (let i = 0; i <= 90; i++) pts.push(dest(o.lon, o.lat, i / 90 * 6.283, ring)); map.getSource('ring').setData({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] } });
-          if (Math.abs(ring - lastFitR) > 0.04 * ring || !lastFitR) { lastFitR = ring; const lo = pts.map((p) => p[0]), la = pts.map((p) => p[1]); map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: { top: 140, bottom: Math.round(H * 0.42), left: 40, right: 40 }, maxZoom: 9, duration: 280 }); } }
+        if (now - lastRing > 60) {
+          lastRing = now; ringPts = []; for (let i = 0; i <= 180; i++) { const q = dest(o.lon, o.lat, i / 180 * 6.283, ring); ringPts.push([q[0], q[1]]); }
+          if (Math.abs(ring - lastFitR) > 0.04 * ring || !lastFitR) {
+            lastFitR = ring; const th = Math.min(1.45, ring / 6371);
+            map.easeTo({ center: [o.lon, o.lat], zoom: Math.min(9.5, Math.max(0.3, Math.log2(2 * Math.PI * 0.36 * el.clientWidth / (512 * Math.sin(th))))), pitch: 0, bearing: 0, padding: { top: 60, bottom: Math.round(H * 0.42), left: 0, right: 0 }, duration: 350 });
+          }
+        }
+        drawRing(map, el);
       };
 
       // Accurate dotted map on the boarding pass (real coastlines; falls back to the old drawing if it cannot load)
@@ -2701,7 +2783,7 @@
         const land = topojson.feature(topo, topo.objects.land), mc = document.createElement('canvas'); mc.width = 2880; mc.height = 1440;
         const m = mc.getContext('2d'); m.fillStyle = '#fff';
         (land.features || [land]).forEach((f) => { const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates; polys.forEach((poly) => { m.beginPath(); poly.forEach((r) => r.forEach((q, i) => { const x = (q[0] + 180) * 8, y = (90 - q[1]) * 8; i ? m.lineTo(x, y) : m.moveTo(x, y); })); m.fill('evenodd'); }); });
-        md = m.getImageData(0, 0, 2880, 1440).data;
+        md = m.getImageData(0, 0, 2880, 1440).data; window.__landMask = md;
       }).catch(() => {});
       setInterval(() => {
         if (!md || state.screen !== 'pass') return;
@@ -2800,6 +2882,129 @@
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
+    })();
+  
+    /* ===== Global airports and real nonstop routes (OpenFlights data, ODbL). Built-in list is the fallback. ===== */
+    (function () {
+      const saved = () => { try { return localStorage.getItem('takeoff_home'); } catch (e) { return null; } };
+      const base = 'https://cdn.jsdelivr.net/gh/jpatokal/openflights@master/data/';
+      const csv = (line) => { const o = []; let cur = '', q = false; for (let i = 0; i < line.length; i++) { const c = line[i]; if (c === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; } else if (c === ',' && !q) { o.push(cur); cur = ''; } else cur += c; } o.push(cur); return o; };
+      const sc = saved(); if (sc) { const a = AIRPORTS.find((x) => x.code === sc); if (a) { state.origin = a; updateHomeUI(); selectDurationFromRuler(state.durationMins); } }
+      Promise.all([fetch(base + 'airports.dat').then((r) => r.text()), fetch(base + 'routes.dat').then((r) => r.text())]).then(([at, rt]) => {
+        const pre = new Map();
+        at.split('\n').forEach((l) => { if (!l.trim()) return; const f = csv(l), c = f[4]; if (!c || c.length !== 3 || c === '\\N' || (f[12] !== undefined && f[12] !== 'airport')) return; const lat = +f[6], lon = +f[7]; if (isNaN(lat) || isNaN(lon)) return; pre.set(c, { code: c, city: f[2] || f[1], name: f[1], country: f[3], lon, lat }); });
+        const used = new Set(), R = new Map();
+        const add = (a, b) => { if (!R.has(a)) R.set(a, new Set()); R.get(a).add(b); };
+        rt.split('\n').forEach((l) => { if (!l.trim()) return; const f = l.split(','); if ((f[7] || '').trim() !== '0') return; const a = f[2], b = f[4]; if (!pre.has(a) || !pre.has(b) || a === b) return; used.add(a); used.add(b); add(a, b); add(b, a); });
+        if (!used.has('MNL') || used.size < 500) return;
+        const keepO = (saved() || state.origin.code);
+        const builtin = AIRPORTS.slice(); AIRPORTS.length = 0; used.forEach((c) => AIRPORTS.push(pre.get(c)));
+        builtin.forEach((b) => { if (!used.has(b.code)) AIRPORTS.push(pre.get(b.code) || b); });
+        const EXTRA = { CRK: ['MNL', 'CEB', 'DVO', 'KLO', 'PPS', 'SIN', 'KUL', 'ICN', 'HKG'] };
+        Object.keys(EXTRA).forEach((k) => EXTRA[k].forEach((x) => { if (AIRPORTS.some((a) => a.code === k) && AIRPORTS.some((a) => a.code === x)) { add(k, x); add(x, k); } }));
+        ROUTES.clear(); R.forEach((v, k) => ROUTES.set(k, v));
+        state.origin = AIRPORTS.find((x) => x.code === keepO) || AIRPORTS.find((x) => x.code === 'MNL');
+        state.targetLon = state.origin.lon; state.targetLat = state.origin.lat;
+        selectDurationFromRuler(state.durationMins); updateHomeUI();
+        if (window.__refreshHome) window.__refreshHome();
+      }).catch(() => {});
+    })();
+  
+    /* ===== Share a flight: aesthetic card + caption ===== */
+    (function () {
+      let cur = null;
+      const F = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
+      const durParts = (m) => m < 60 ? [String(m), 'min'] : m % 60 === 0 ? [String(m / 60), m / 60 === 1 ? 'hr' : 'hrs'] : [Math.floor(m / 60) + 'h ' + (m % 60) + 'm', ''];
+      const durText = (m) => durParts(m).join(' ').trim();
+      const site = () => location.origin + location.pathname.replace(/index\.html$/, '');
+      function caption(h) {
+        const d = durText(h.mins), km = h.km.toLocaleString(), t = [
+          `Just focused for ${d} ✈️ ${h.orig} → ${h.dest}. ${km} km flown without leaving my desk.`,
+          `Cleared for takeoff. ${d} of deep focus, landed in ${h.city}. 🛬`,
+          `${d} locked in. Flew ${h.orig} → ${h.dest} (${km} km) on Takeoff.`
+        ];
+        return t[h.id % t.length] + '\n\n' + site();
+      }
+      function card(h) {
+        const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+        const bg = g.createRadialGradient(W * 0.5, H * 0.28, 60, W * 0.5, H * 0.45, H * 0.9); bg.addColorStop(0, '#1d1e23'); bg.addColorStop(1, '#070708'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+        // wordmark with a little globe for the o
+        g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = '700 58px ' + F;
+        const w1 = g.measureText('take').width; g.fillText('take', 72, 120);
+        const r = 18, cx = 72 + w1 + r + 5, cy = 120 - r - 2;
+        g.lineWidth = 5; g.strokeStyle = '#fff'; g.beginPath(); g.arc(cx, cy, r, 0, 6.283); g.stroke();
+        g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(cx, cy, r * 0.45, r, 0, 0, 6.283); g.stroke(); g.beginPath(); g.moveTo(cx - r, cy); g.lineTo(cx + r, cy); g.stroke();
+        g.fillText('ff', cx + r + 7, 120);
+        // map panel
+        const px = 60, py = 190, pw = 960, ph = 520, o = AIRPORTS.find((a) => a.code === h.orig), d = AIRPORTS.find((a) => a.code === h.dest);
+        g.save(); g.beginPath(); g.roundRect(px, py, pw, ph, 36); g.clip(); g.fillStyle = 'rgba(255,255,255,.03)'; g.fillRect(px, py, pw, ph);
+        const mask = window.__landMask;
+        let P = null;
+        if (o && d) {
+          const dl = ((d.lon - o.lon + 540) % 360) - 180, cLon = o.lon + dl / 2, cLat = (o.lat + d.lat) / 2;
+          const ppd = Math.min(pw / Math.max(10, Math.abs(dl) * 1.9), ph / Math.max(6, Math.abs(d.lat - o.lat) * 2.3));
+          P = (a) => [px + pw / 2 + ((((a.lon - cLon + 540) % 360) + 360) % 360 - 180) * ppd, py + ph / 2 - (a.lat - cLat) * ppd];
+          for (let y = py + 7; y < py + ph; y += 14) for (let x = px + 7; x < px + pw; x += 14) {
+            const lat = cLat - (y - py - ph / 2) / ppd, lon = (((cLon + (x - px - pw / 2) / ppd + 180) % 360) + 360) % 360 - 180;
+            if (lat < -89 || lat > 89) continue;
+            const land = mask ? mask[(Math.min(1439, Math.floor((90 - lat) * 8)) * 2880 + Math.min(2879, Math.floor((lon + 180) * 8))) * 4 + 3] > 100 : false;
+            g.fillStyle = land ? 'rgba(255,255,255,.55)' : (mask ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.1)'); g.beginPath(); g.arc(x, y, land ? 3.4 : 2, 0, 6.283); g.fill();
+          }
+        }
+        g.restore();
+        if (P) {
+          const A = P(o), B = P(d), mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], len = Math.hypot(B[0] - A[0], B[1] - A[1]), C = [mid[0], mid[1] - Math.min(180, len * 0.28)];
+          g.save(); g.beginPath(); g.roundRect(px, py, pw, ph, 36); g.clip();
+          g.shadowColor = 'rgba(245,208,0,.7)'; g.shadowBlur = 22; g.strokeStyle = '#f5d000'; g.lineWidth = 6; g.lineCap = 'round'; g.setLineDash([2, 18]); g.beginPath(); g.moveTo(A[0], A[1]); g.quadraticCurveTo(C[0], C[1], B[0], B[1]); g.stroke(); g.setLineDash([]); g.shadowBlur = 0;
+          const tx = (B[0] - A[0]), ty = 2 * 0.5 * (B[1] - C[1]) + 2 * 0.5 * (C[1] - A[1]), pm = [0.25 * A[0] + 0.5 * C[0] + 0.25 * B[0], 0.25 * A[1] + 0.5 * C[1] + 0.25 * B[1]];
+          g.translate(pm[0], pm[1]); g.rotate(Math.atan2(ty, tx) + Math.PI / 2); g.scale(2.4, 2.4); g.fillStyle = '#fff';
+          g.beginPath(); [[0,-14],[3.5,-3],[14,3],[14,6.5],[3.5,3.5],[3.5,10],[7.5,13.5],[7.5,15.5],[0,13],[-7.5,15.5],[-7.5,13.5],[-3.5,10],[-3.5,3.5],[-14,6.5],[-14,3],[-3.5,-3]].forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill(); g.restore();
+          [[A, h.orig], [B, h.dest]].forEach(([q, code]) => { g.beginPath(); g.arc(q[0], q[1], 15, 0, 6.283); g.fillStyle = '#f5d000'; g.fill(); g.beginPath(); g.arc(q[0], q[1], 6, 0, 6.283); g.fillStyle = '#0b0b0d'; g.fill(); g.font = '700 40px ' + F; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 10; g.fillText(code, Math.min(px + pw - 70, Math.max(px + 70, q[0])), q[1] - 30); g.shadowBlur = 0; });
+        }
+        g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 2; g.beginPath(); g.roundRect(px, py, pw, ph, 36); g.stroke();
+        // headline
+        const dp = durParts(h.mins); g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '800 250px ' + F; g.fillText(dp[0], 72, 1000);
+        const nw = g.measureText(dp[0]).width; if (dp[1]) { g.font = '700 84px ' + F; g.fillStyle = 'rgba(235,235,245,.6)'; g.fillText(dp[1], 72 + nw + 22, 1000); }
+        g.font = '500 50px ' + F; g.fillStyle = 'rgba(235,235,245,.62)'; g.fillText('of deep focus', 76, 1066);
+        // stats
+        const stat = (x, label, value) => { g.font = '600 24px ' + F; g.fillStyle = 'rgba(235,235,245,.5)'; g.fillText(label, x, 1160); g.font = '700 46px ' + F; g.fillStyle = '#fff'; g.fillText(value, x, 1214); };
+        stat(72, 'ROUTE', h.orig + ' → ' + h.dest); stat(420, 'DISTANCE', h.km.toLocaleString() + ' km'); stat(780, 'DATE', h.date);
+        g.font = '500 28px ' + F; g.fillStyle = 'rgba(235,235,245,.45)'; g.fillText('Turn focused work into a virtual flight.', 72, 1296);
+        g.textAlign = 'right'; g.fillStyle = '#f5d000'; g.font = '600 28px ' + F; g.fillText(location.host || 'takeoff', W - 72, 1296);
+        return c;
+      }
+      window.openShare = (id, fromDone) => {
+        const h = state.history.find((x) => x.id === id); if (!h) return;
+        cur = { h, cap: caption(h), blob: null, after: fromDone ? () => goToScreen('home') : null };
+        const btn = 'flex:1;height:46px;border-radius:23px;border:0;background:rgba(255,255,255,.12);color:#fff;font:600 14px -apple-system,sans-serif;cursor:pointer;';
+        openModal(`<div class="sheet-head"><h3>Share flight</h3><button class="glass-circle" style="width:32px;height:32px;" onclick="shareClose()">✕</button></div>
+          <img id="shareImg" alt="Flight card" style="width:100%;border-radius:20px;display:block;background:rgba(255,255,255,.05);aspect-ratio:1080/1350;">
+          <div style="margin:12px 2px;font-size:13px;line-height:1.45;color:var(--muted);white-space:pre-line;">${cur.cap.replace(/</g, '&lt;')}</div>
+          <div style="display:flex;gap:8px;">
+            <button onclick="shareAct('share')" style="flex:1.4;height:46px;border-radius:23px;border:0;background:var(--yellow);color:#111;font:700 15px -apple-system,sans-serif;cursor:pointer;">Share</button>
+            <button id="shSave" onclick="shareAct('save')" style="${btn}">Save image</button>
+            <button id="shCopy" onclick="shareAct('copy')" style="${btn}">Copy text</button>
+          </div>`);
+        const c = card(h); document.getElementById('shareImg').src = c.toDataURL('image/png');
+        c.toBlob((b) => { if (cur) cur.blob = b; }, 'image/png');
+      };
+      window.shareClose = () => { closeModal(); if (cur && cur.after) { const f = cur.after; cur.after = null; f(); } };
+      window.shareAct = async (kind) => {
+        if (!cur) return;
+        const flash = (id, t) => { const b = document.getElementById(id); if (!b) return; const o = b.textContent; b.textContent = t; setTimeout(() => { b.textContent = o; }, 1500); };
+        const copy = async () => { try { await navigator.clipboard.writeText(cur.cap); return true; } catch (e) { return false; } };
+        const save = () => { if (!cur.blob) return; const a = document.createElement('a'); a.href = URL.createObjectURL(cur.blob); a.download = 'takeoff-flight.png'; document.body.appendChild(a); a.click(); a.remove(); };
+        if (kind === 'copy') { if (await copy()) flash('shCopy', 'Copied ✓'); }
+        else if (kind === 'save') { save(); flash('shSave', 'Saved ✓'); }
+        else {
+          const file = cur.blob ? new File([cur.blob], 'takeoff-flight.png', { type: 'image/png' }) : null;
+          try {
+            if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: cur.cap, title: 'Takeoff' });
+            else if (navigator.share) await navigator.share({ text: cur.cap, title: 'Takeoff' });
+            else { save(); await copy(); flash('shSave', 'Saved + text copied ✓'); }
+          } catch (e) { /* cancelled */ }
+        }
+      };
     })();
   </script>
 </body>
